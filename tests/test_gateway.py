@@ -1,0 +1,154 @@
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+import tempfile
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+from tools import gateway as g
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send_json(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.headers.get('Authorization') != 'Bearer mock-key':
+            return self.send_json(401, {'secret': 'must-not-log'})
+        if self.path == '/v1/models':
+            return self.send_json(200, {'data': [{'id': 'mock-model'}, {'id': 'mock-model'}]})
+        self.send_response(302)
+        self.send_header('Location', '/v1/models')
+        self.end_headers()
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.headers.get('Authorization') != 'Bearer mock-key':
+            return self.send_json(401, {'error': 'secret'})
+        if body.get('model') == 'malformed':
+            return self.send_json(200, {'choices': []})
+        if body.get('model') == 'echo-secret':
+            return self.send_json(200, {'choices': [{'message': {'content': 'mock-key'}}]})
+        answer = '{"ok":true,"type":"question"}'
+        if self.path == '/v1/responses':
+            return self.send_json(200, {'output': [{'content': [{'type': 'output_text', 'text': answer}]}], 'status': 'completed'})
+        return self.send_json(200, {'choices': [{'message': {'content': answer}, 'finish_reason': 'stop'}],
+                                    'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}})
+
+
+class GatewayTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.cfg = {'base_url': f'http://127.0.0.1:{cls.server.server_port}/v1', 'timeout_seconds': 3,
+                   'max_output_tokens': 500, 'models': {'kimi': 'mock-model'}}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join()
+
+    def test_discovery(self):
+        self.assertEqual(g.Client(self.cfg, 'mock-key').discover(), ['mock-model'])
+
+    def test_chat_probe(self):
+        res = g.synthetic_probe(g.Client(self.cfg, 'mock-key'), 'mock-model', 'chat')
+        self.assertTrue(res['exact_json_pass'])
+        self.assertEqual(res['usage']['total_tokens'], 15)
+
+    def test_responses_probe(self):
+        res = g.synthetic_probe(g.Client(self.cfg, 'mock-key'), 'mock-model', 'responses')
+        self.assertTrue(res['exact_json_pass'])
+        self.assertIsNone(res['usage'])
+
+    def test_auth_safe_failure(self):
+        with self.assertRaisesRegex(g.GatewayError, '^HTTP 401;'):
+            g.Client(self.cfg, 'wrong-key').discover()
+
+    def test_redirect_blocked(self):
+        cfg = dict(self.cfg, base_url=self.cfg['base_url'] + '/redirect')
+        with self.assertRaisesRegex(g.GatewayError, '^HTTP 302;'):
+            g.Client(cfg, 'mock-key').discover()
+
+    def test_malformed_response(self):
+        with self.assertRaisesRegex(g.GatewayError, 'Unexpected response shape'):
+            g.Client(self.cfg, 'mock-key').ask('malformed', 'test')
+
+    def test_redacts_key(self):
+        r = g.Client(self.cfg, 'mock-key').ask('echo-secret', 'test')
+        self.assertEqual(r['answer'], '[REDACTED]')
+
+    def test_no_send_no_secret_read(self):
+        with patch.object(g, 'secret', side_effect=AssertionError('must not read')):
+            self.assertEqual(g.main(['probe', '--model', 'kimi']), 2)
+
+    def test_model_mapping(self):
+        self.assertEqual(g.model_id(self.cfg, 'kimi'), 'mock-model')
+        with self.assertRaisesRegex(g.GatewayError, 'Alias not configured'):
+            g.model_id(self.cfg, 'mimo')
+
+    def test_bad_public_input(self):
+        with self.assertRaises(g.GatewayError):
+            g.public_input('../private.md')
+
+    def test_task_prompt(self):
+        self.assertIn('R05', g.read_json(g.ROOT/'config'/'tasks.json'))
+        self.assertIn('灵感宇宙', g.task_prompt('R05'))
+        with self.assertRaises(g.GatewayError):
+            g.task_prompt('R99')
+
+    def test_config_reject_remote_url(self):
+        cfg = {'base_url': 'https://example.com/v1', 'models': {}}
+        with patch.object(g, 'read_json', return_value=cfg):
+            with self.assertRaisesRegex(g.GatewayError, 'only permits'):
+                g.config()
+
+    def test_batch_uses_configured_model_and_reports(self):
+        cfg = dict(self.cfg, max_parallel=2)
+        with tempfile.TemporaryDirectory(dir=g.ROOT) as tmp:
+            with patch.object(g, 'config', return_value=cfg), patch.object(g, 'secret', return_value='mock-key'), patch.object(g, 'RAW', Path(tmp)):
+                self.assertEqual(g.main(['batch', '--job', 'R03:kimi', '--job', 'R05:kimi', '--send']), 0)
+                reports = list(Path(tmp).glob('batch-*.json'))
+                self.assertEqual(len(reports), 1)
+                result = json.loads(reports[0].read_text(encoding='utf-8'))
+                self.assertEqual([r['task'] for r in result], ['R03', 'R05'])
+                self.assertTrue(all(r['status'] == 'received' for r in result))
+                self.assertNotIn('mock-key', reports[0].read_text(encoding='utf-8'))
+
+    def test_benchmark_scores_expected(self):
+        cases = g.read_json(g.ROOT/'sandbox'/'fixtures'/'model_eval.json')
+        class Fake:
+            def ask(self, model, prompt, cap=None):
+                case = next(c for c in cases if c['record'] in prompt)
+                return {'answer': json.dumps(case['expected']), 'status': 'received'}
+        result = g.benchmark(Fake(), 'mock-model')
+        self.assertEqual(result['passed'], 8)
+        self.assertEqual(result['total'], 8)
+
+    def test_public_input_valid(self):
+        with tempfile.TemporaryDirectory(dir=g.ROOT) as tmp:
+            p = Path(tmp)
+            (p/'approved.md').write_text('public text', encoding='utf-8')
+            with patch.object(g, 'PUBLIC', p):
+                self.assertEqual(g.public_input('approved.md'), 'public text')
+
+    def test_benchmark_fixture_integrity(self):
+        cases = g.read_json(g.ROOT/'sandbox'/'fixtures'/'model_eval.json')
+        self.assertEqual(len(cases), 8)
+        for case in cases:
+            self.assertTrue(set(case['expected']['links']) <= {c['id'] for c in case['candidates']})
+            self.assertIs(case['expected']['verified'], False)
+
+if __name__ == '__main__':
+    unittest.main()

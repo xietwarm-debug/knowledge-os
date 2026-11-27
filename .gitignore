@@ -1,0 +1,27 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+config/.proxy-key
+config/models.local.json
+config/assets.local.json
+*.key
+*.pem
+# Unreviewed external output and private inventory
+reports/raw/
+reports/local/
+reports/public-input/
+# Local vault and original materials (never commit)
+private/
+local-vault/
+local-assets/
+.obsidian/
+# Build caches
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+node_modules/
+dist/
+.DS_Store
+Thumbs.db

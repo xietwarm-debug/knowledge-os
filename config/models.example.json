@@ -1,0 +1,14 @@
+{
+  "base_url": "http://127.0.0.1:7863/v1",
+  "timeout_seconds": 120,
+  "max_output_tokens": 2500,
+  "max_parallel": 4,
+  "models": {
+    "mimo": null,
+    "glm": null,
+    "deepseek-pro": null,
+    "deepseek-flash": null,
+    "kimi": null,
+    "hy": null
+  }
+}
