@@ -1,14 +1,14 @@
-# Knowledge OS · Codex 启动工程
+# Knowledge OS · 预研工程
 
 **这是可运行的 Phase 0 预研工程，不是已经上线的 Obsidian 插件。** Python 3.10+，无需 pip 安装任何依赖。Node.js、Git 和 Obsidian 客户端是后续工程环境；第一版网关仅使用 Python 标准库。
 
-## 1. Windows 快速开始（Codex 桌面）
+## 1. Windows 快速开始（DeepSeek Harness）
 
-1. 解压到新的工程目录，例如 `D:\Projects\Knowledge-OS-Codex`，不要解压进旧 Obsidian 库。打开 Codex 桌面客户端，用官方账户登录，选择此本地工程目录。确认在本机执行，不是远程云工作区；保留工作区写入及正常审批边界。
-2. 在**你自己打开的本地 PowerShell** 中进入工程目录，执行下列命令。已在本地反代平台轮换 API Key 后再使用。不要在 Codex 消息、代码、命令参数中粘贴密钥。
+1. 解压到新的工程目录，例如 `D:\Projects\Knowledge-OS-Harness`，不要解压进旧 Obsidian 库。打开 Harness 桌面客户端，用官方账户登录，选择此本地工程目录。确认在本机执行，不是远程云工作区；保留工作区写入及正常审批边界。
+2. 在**你自己打开的本地 PowerShell** 中进入工程目录，执行下列命令。已在本地反代平台轮换 API Key 后再使用。不要在 Harness 消息、代码、命令参数中粘贴密钥。
 
 ```powershell
-cd D:\Projects\Knowledge-OS-Codex
+cd D:\Projects\Knowledge-OS-Harness
 python -m tools.preflight
 python -m unittest discover -s tests -v
 python -m tools.gateway set-key
@@ -17,7 +17,7 @@ python -m tools.gateway discover
 
 `set-key` 会隐藏输入，将密钥保存于被 Git 忽略的 `config/.proxy-key`（本地明文、继承操作系统权限）；更安全的替代是由你在实际执行进程中配置环境变量 `KNOWLEDGE_OS_API_KEY`。桌面客户端可能不会继承另一个 PowerShell 的临时环境变量；重启客户端或使用本地密钥文件。不要分享已经写入密钥的工程目录。若 `python` 命令不可用，尝试 `py -3`，并相应替换后续命令；Python 低于 3.10 时需要先更新。
 
-3. 发现模型后复制配置模板，填入实际接口返回的 model ID（不要把模型显示名当 ID）。可以由 Codex 帮你匹配，但对模糊匹配需要确认。
+3. 发现模型后复制配置模板，填入实际接口返回的 model ID（不要把模型显示名当 ID）。可以由 Harness 帮你匹配，但对模糊匹配需要确认。
 
 ```powershell
 if (-not (Test-Path config/models.local.json)) { Copy-Item config/models.example.json config/models.local.json }
@@ -26,15 +26,17 @@ python -m tools.gateway probe --model deepseek-flash --send
 python -m tools.gateway probe --model kimi --send
 ```
 
-4. 如果探测成功，可直接把 `START_CODEX.md` 的启动指令发给 Codex。你也可以先发指令，让它完成不依赖密钥的任务；密钥由你本人通过本地终端配置，发现与探测由 Codex 在批准网络访问后执行。若访问 `127.0.0.1` 被沙箱拦截，只对本地网关命令批准必要权限，或由你自己执行；不要关闭全局安全策略。
-5. Gemini 独立研究：将 `docs/gemini/R01_PROMPT.md` 和 `R04_PROMPT.md` 分别提交 Gemini；报告存入 `docs/research/`，或先存入 `reports/public-input/`（该目录不自动外发）。交由 Codex 核验与整合。无需 Gemini API。
+4. 如果探测成功，可直接把 `START_DEEPSEEK.md` 的启动指令发给 Harness。你也可以先发指令，让它完成不依赖密钥的任务；密钥由你本人通过本地终端配置，发现与探测由 Harness 在批准网络访问后执行。若访问 `127.0.0.1` 被沙箱拦截，只对本地网关命令批准必要权限，或由你自己执行；不要关闭全局安全策略。
+5. Gemini 独立研究：将 `docs/gemini/R01_PROMPT.md` 和 `R04_PROMPT.md` 分别提交 Gemini；报告存入 `docs/research/`，或先存入 `reports/public-input/`（该目录不自动外发）。交由 Harness 核验与整合。无需 Gemini API。
 
 ## 2. 工具使用
 
 ```powershell
 python -m tools.gateway discover
 python -m tools.gateway probe --model kimi --send
-python -m tools.gateway probe --model kimi --protocol responses --send
+python -m tools.gateway tools-probe --model kimi --send
+# /responses 2026-11-27 实测为 HTTP 404，不属于当前反代的可用协议
+# python -m tools.gateway probe --model kimi --protocol responses --send
 python -m tools.gateway bench --model deepseek-flash --send
 python -m tools.gateway run --task R05 --model kimi --send
 python -m tools.gateway batch --job R03:kimi --job R05:deepseek-flash --job R07:glm --send
@@ -46,7 +48,7 @@ python -m tools.gateway batch --job R03:kimi --job R05:deepseek-flash --job R07:
 python -m tools.gateway run --task R11 --model hy --public-file approved-design.md --send
 ```
 
-第三方模型只是提供建议，不获得文件系统/工具执行权限。模型没有真实联网能力时，返回的引用只算线索，必须由 Codex 或 Gemini 用一手资料核查。`/responses` 是可选兼容性探测，不是使用网关的必需条件；如果 `/chat/completions` 不兼容，需要调整适配器，而非直接替换 Codex 官方主模型。
+第三方模型只是提供建议，不获得文件系统/工具执行权限。模型没有真实联网能力时，返回的引用只算线索，必须由 Harness 或 Gemini 用一手资料核查。`/responses` 是可选兼容性探测，不是使用网关的必需条件；如果 `/chat/completions` 不兼容，需要调整适配器，而非直接替换 Harness 官方主模型。
 
 网关返回运行结果及 JSON 路径，原始输出位于 `reports/raw/`，必须核查后才能形成正式报告。探测/评测非零退出代表失败或未完全通过。用量只在反代返回时记录，不编造费用。无自动故障切换，只有明确 HTTP 429 的一次有限重试，避免不必要的重复调用；失败后根据证据选择其他可用模型。
 
@@ -62,8 +64,8 @@ python -m tools.audit --root "D:\Books" --confirm-read-only
 
 | 文件 | 用途 |
 |---|---|
-| AGENTS.md | Codex 工作边界与长期约束 |
-| START_CODEX.md | 一次性启动指令 |
+| AGENTS.md | Harness 工作边界与长期约束 |
+| START_DEEPSEEK.md | 一次性启动指令 |
 | PROJECT.md | 项目章程与产品基线 |
 | PHASE_0.md | 预研执行流程、关卡与交付物 |
 | MODELS.md | 多模型架构、映射、用量、安全 |

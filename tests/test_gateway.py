@@ -38,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
         if body.get('model') == 'echo-secret':
             return self.send_json(200, {'choices': [{'message': {'content': 'mock-key'}}]})
         answer = '{"ok":true,"type":"question"}'
+        if body.get('tools'):
+            return self.send_json(200, {'choices': [{'message': {'content': None, 'tool_calls': [{'id': 'call-1', 'type': 'function', 'function': {'name': 'get_public_timezone', 'arguments': '{"city":"Shanghai"}'}}]}, 'finish_reason': 'tool_calls'}], 'usage': {'total_tokens': 15}})
         if self.path == '/v1/responses':
             return self.send_json(200, {'output': [{'content': [{'type': 'output_text', 'text': answer}]}], 'status': 'completed'})
         return self.send_json(200, {'choices': [{'message': {'content': answer}, 'finish_reason': 'stop'}],
@@ -66,6 +68,11 @@ class GatewayTests(unittest.TestCase):
         res = g.synthetic_probe(g.Client(self.cfg, 'mock-key'), 'mock-model', 'chat')
         self.assertTrue(res['exact_json_pass'])
         self.assertEqual(res['usage']['total_tokens'], 15)
+
+    def test_tools_probe_never_executes(self):
+        res = g.tool_probe(g.Client(self.cfg, 'mock-key'), 'mock-model')
+        self.assertTrue(res['tool_call_pass'])
+        self.assertFalse(res['executed'])
 
     def test_responses_probe(self):
         res = g.synthetic_probe(g.Client(self.cfg, 'mock-key'), 'mock-model', 'responses')
@@ -126,15 +133,40 @@ class GatewayTests(unittest.TestCase):
                 self.assertTrue(all(r['status'] == 'received' for r in result))
                 self.assertNotIn('mock-key', reports[0].read_text(encoding='utf-8'))
 
+    def test_batch_stops_after_access_or_billing_error(self):
+        class Refused:
+            calls = 0
+            def __init__(self, cfg, key):
+                pass
+            def ask(self, *args):
+                Refused.calls += 1
+                raise g.GatewayError('HTTP 402; check proxy configuration or access.')
+        cfg = dict(self.cfg, max_parallel=1)
+        with tempfile.TemporaryDirectory(dir=g.ROOT) as tmp:
+            with patch.object(g, 'config', return_value=cfg), patch.object(g, 'secret', return_value='mock-key'), patch.object(g, 'Client', Refused), patch.object(g, 'RAW', Path(tmp)):
+                self.assertEqual(g.main(['batch', '--job', 'R03:kimi', '--job', 'R05:kimi', '--send']), 1)
+        self.assertEqual(Refused.calls, 1)
+
+    def test_strict_benchmark_contract(self):
+        candidate = [{'id': 'N01'}]
+        base = {'type': 'idea', 'domains': ['D01'], 'links': ['N01'], 'verified': False}
+        self.assertTrue(g.valid_label(base, candidate))
+        for bad in [dict(base, domains=['D99']), dict(base, domains=['D01', 'D01']),
+                    dict(base, links=['missing']), dict(base, links=[1]), dict(base, extra=True)]:
+            self.assertFalse(g.valid_label(bad, candidate))
+
     def test_benchmark_scores_expected(self):
         cases = g.read_json(g.ROOT/'sandbox'/'fixtures'/'model_eval.json')
         class Fake:
             def ask(self, model, prompt, cap=None):
-                case = next(c for c in cases if c['record'] in prompt)
-                return {'answer': json.dumps(case['expected']), 'status': 'received'}
+                data = json.loads(prompt.split('\n')[-1])
+                assert set(data) == {'id', 'record', 'candidates'}
+                case = next(c for c in cases if c['id'] == data['id'])
+                label = case.get('alternatives', [case['expected']])[0]
+                return {'answer': json.dumps(label), 'status': 'received'}
         result = g.benchmark(Fake(), 'mock-model')
-        self.assertEqual(result['passed'], 8)
-        self.assertEqual(result['total'], 8)
+        self.assertEqual(result['passed'], len(cases))
+        self.assertEqual(result['total'], len(cases))
 
     def test_public_input_valid(self):
         with tempfile.TemporaryDirectory(dir=g.ROOT) as tmp:
@@ -145,10 +177,20 @@ class GatewayTests(unittest.TestCase):
 
     def test_benchmark_fixture_integrity(self):
         cases = g.read_json(g.ROOT/'sandbox'/'fixtures'/'model_eval.json')
-        self.assertEqual(len(cases), 8)
+        self.assertGreaterEqual(len(cases), 20)
+        self.assertEqual(len(cases), len({case['id'] for case in cases}))
         for case in cases:
-            self.assertTrue(set(case['expected']['links']) <= {c['id'] for c in case['candidates']})
-            self.assertIs(case['expected']['verified'], False)
+            for label in [case['expected'], *case.get('alternatives', [])]:
+                self.assertTrue(set(label['links']) <= {c['id'] for c in case['candidates']})
+                self.assertIs(label['verified'], False)
+
+    def test_benchmark_stops_after_billing_error(self):
+        class Refused:
+            def ask(self, *args, **kwargs):
+                raise g.GatewayError('HTTP 402; check proxy configuration or access.')
+        r = g.benchmark(Refused(), 'mock-model')
+        self.assertEqual(r['results'][0]['status'], 'failed')
+        self.assertTrue(all(x['status'] == 'not_sent' for x in r['results'][1:]))
 
 if __name__ == '__main__':
     unittest.main()

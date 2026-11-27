@@ -34,7 +34,7 @@
 
 ## 开发团队与权责
 
-用户：产品负责人/最终审批。ChatGPT Plus：独立产品设计与架构评审。Codex 桌面客户端（官方登录）：唯一工程总控，开发、Git、测试、报告整合。Gemini Pro：独立网页研究；用户手工回传。候选反代模型：MiMo V2.6 Pro、GLM-5.4、DeepSeek V4 Pro、DeepSeek V4.1 Flash、Kimi K3.1 Pro、Hy4；用户报告额度充足。真实 model ID、协议、可用性、限额均须本地实测。网关不会调用 Gemini 会员，也不会改 Codex 主模型。
+用户：产品负责人/最终审批。ChatGPT Plus：独立产品设计与架构评审。DeepSeek Harness：工程总控，开发、Git、测试、报告整合；原 Codex 成果必须接管保留。Gemini Pro：独立网页研究；用户手工回传。候选反代模型：MiMo V2.6 Pro、GLM-5.4、DeepSeek V4 Pro、DeepSeek V4.1 Flash、Kimi K3.1 Pro、Hy4；用户报告额度充足。真实 model ID、协议、可用性、限额均须本地实测。网关不会调用 Gemini 会员，也不会改变 Harness 主模型或全局配置。
 
 ## 成功标准
 

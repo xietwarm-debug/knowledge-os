@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from tools.audit import inventory
+from tools.audit import ROOT, inventory, main
 
 
 class AuditTests(unittest.TestCase):
@@ -38,6 +38,15 @@ class AuditTests(unittest.TestCase):
     def test_refuse_root(self):
         with self.assertRaises(ValueError):
             inventory(Path.cwd().anchor)
+
+    def test_private_suffix_is_grouped(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/'letter.surname').write_bytes(b'x')
+            self.assertEqual(inventory(d)['by_extension'], {'(other)': {'files': 1, 'bytes': 1}})
+
+    def test_refuse_report_inside_source(self):
+        with self.assertRaises(SystemExit):
+            main(['--root', str(ROOT), '--confirm-read-only'])
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,6 +1,6 @@
 # Phase 0 · 12 项专项调研任务
 
-以下模型分配是初始建议，不是已实测排名或强制路由。Codex 是唯一主控，可通过公共任务网关请求外部模型的独立咨询，也可使用可用的原生子代理。GPT / Gemini 网页端任务需要用户手动提交脱敏报告；Codex 不能假装可以调用会员额度。
+以下模型分配是初始建议，不是已实测排名或强制路由。Harness 主控 是唯一主控，可通过公共任务网关请求外部模型的独立咨询，也可使用可用的原生子代理。GPT / Gemini 网页端任务需要用户手动提交脱敏报告；Harness 主控 不能假装可以调用会员额度。
 
 | ID | 任务 | 建议模型 | 交付文件 |
 |---|---|---|---|
@@ -9,10 +9,10 @@
 | R03 | Obsidian 生态 | Kimi K3.1 Pro | `docs/research/R03-obsidian.md` |
 | R04 | 数字图书馆 | Gemini Pro | `docs/research/R04-library.md` |
 | R05 | AI 分类与关联 | Kimi K3.1 Pro | `docs/research/R05-ai-engine.md` |
-| R06 | 数据架构 | Codex / GPT / Kimi | `docs/research/R06-data-model.md` |
+| R06 | 数据架构 | Harness 主控 / GPT / Kimi | `docs/research/R06-data-model.md` |
 | R07 | 用户体验 | GPT / GLM（待实测） | `docs/research/R07-ux.md` |
 | R08 | 同步、安全、备份 | DeepSeek Flash | `docs/research/R08-safety.md` |
-| R09 | 本地资产审计 | Codex + 本地只读脚本 | `docs/research/R09-asset-audit.md` |
+| R09 | 本地资产审计 | Harness 主控 + 本地只读脚本 | `docs/research/R09-asset-audit.md` |
 | R10 | 开源技术复用 | DeepSeek Flash | `docs/research/R10-reuse.md` |
 | R11 | 独立反方评审 | Hy4 / GPT | `docs/research/R11-red-team.md` |
 | R12 | 模型比较 | 可用候选模型 | `docs/research/R12-model-eval.md` |
