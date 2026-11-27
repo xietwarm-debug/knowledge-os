@@ -1,0 +1,34 @@
+{
+  "envelope_version": 1,
+  "proposal_id": "fe106a45-a511-460c-9a4a-b8e8dad9f0be",
+  "note_id": "47606aa6-3d42-4422-be14-be13b5bf4052",
+  "input_hash": "44c29fb7ebccb73a1a1c640cefe140c128afd81f69f6c4a9c1b0b47dbd2dcb9d",
+  "source_revision": "be4eb9c866c84979997457ad3a70a7402e78f1befea38cc057e022a5e2866755",
+  "vocab_version": "1.0.0",
+  "model_id": "local-controlled-rules-v1",
+  "generated_at": "2026-11-27T12:16:39Z",
+  "candidate_revisions": {
+    "272b8da7-f6a4-4e96-acb2-869e92df1ade": "dd3eee2f98117c2b7d488dccb89f0ed0d93f0a983286bab504e7c31ef8cd4324"
+  },
+  "response": {
+    "suggested_title": "为什么一家店盈利却没钱发工资？",
+    "type": "question",
+    "statement_kind": "question",
+    "domain_ids": [
+      "D07"
+    ],
+    "approved_topic_ids": [
+      "T-0006"
+    ],
+    "topic_suggestions": [],
+    "verification": "unverified",
+    "links": [
+      {
+        "target_id": "272b8da7-f6a4-4e96-acb2-869e92df1ade",
+        "relation": "related",
+        "reason": "命中受控主题或概念别名，请核对实际语境。"
+      }
+    ]
+  },
+  "status": "pending"
+}

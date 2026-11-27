@@ -1,0 +1,28 @@
+{
+  "vocab_version": "1.0.0",
+  "constraints": {"max_domains_per_note": 3, "max_topics_per_note": 5},
+  "domains": [
+    {"id":"D01","label":"数学与基础科学","includes":"数学、统计、物理、化学、天文、地球科学基础与系统理论"},
+    {"id":"D02","label":"信息与计算技术","includes":"计算机、软件、AI、数据、网络安全、人机交互与知识工程"},
+    {"id":"D03","label":"生命科学与医疗健康","includes":"生物、医学、公共卫生、药学、神经生理与运动健康"},
+    {"id":"D04","label":"工程、制造与基础设施","includes":"机械、电子、材料、建筑、交通、航空航天与工业硬件"},
+    {"id":"D05","label":"能源、资源与生态环境","includes":"能源、电力、资源、生态、气候、污染治理与循环利用"},
+    {"id":"D06","label":"农业与食品","includes":"农学、园艺、土壤灌溉、林牧渔、食品、营养与烹饪"},
+    {"id":"D07","label":"经济、金融与商业","includes":"经济、金融、会计、企业、营销、管理与供应链"},
+    {"id":"D08","label":"政治、法律与国际关系","includes":"政治、公共政策、法律、国际关系、军事与安全"},
+    {"id":"D09","label":"社会、人口与教育","includes":"社会、人口、社区、教育、学习方法与体育生活"},
+    {"id":"D10","label":"心理、行为与认知","includes":"心理、认知、决策、情绪、动机与习惯"},
+    {"id":"D11","label":"历史、哲学与宗教","includes":"历史、考古、哲学、逻辑、伦理与宗教"},
+    {"id":"D12","label":"文化、艺术与传播","includes":"语言、文学、视觉艺术、音乐、影视、游戏、设计与传播"}
+  ],
+  "approved_topics": [
+    {"id":"T-0001","label":"人工智能","facet_kind":"technology","aliases":["AI"],"triggers":["神经网络","智能体","提示词","大模型","机器学习"],"negative":[],"domains":["D02"]},
+    {"id":"T-0002","label":"游戏设计","facet_kind":"concept","aliases":["玩法设计","互动叙事"],"triggers":["分支剧情","关卡奖励","玩家反馈"],"negative":[],"domains":["D12","D02"]},
+    {"id":"T-0003","label":"能源经济学","facet_kind":"discipline","aliases":["电力市场经济"],"triggers":["峰谷电价","储能投资回报","碳定价"],"negative":[],"domains":["D05","D07"]},
+    {"id":"T-0004","label":"电力供应","facet_kind":"industry","aliases":["电网运营","供电行业"],"triggers":["削峰填谷","电网调峰"],"negative":[],"domains":["D04","D05"]},
+    {"id":"T-0005","label":"食物浪费","facet_kind":"issue","aliases":["粮食损耗","餐饮剩饭"],"triggers":["食堂剩菜","餐厨垃圾"],"negative":[],"domains":["D06","D05"]},
+    {"id":"T-0006","label":"现金流","facet_kind":"concept","aliases":["Cash Flow","周转资金","现金周转"],"triggers":["盈利却没钱","盈利，却没钱","账面盈利但资金吃紧","没钱发工资","回款账期"],"negative":[],"domains":["D07"]},
+    {"id":"T-0007","label":"向量检索","facet_kind":"technology","aliases":["语义向量召回","Embedding Search"],"triggers":["双编码器","余弦相似度"],"negative":[],"domains":["D02"]},
+    {"id":"T-0008","label":"冷链物流","facet_kind":"industry","aliases":["冷链运输","冷藏供应链"],"triggers":["冷藏车温控","生鲜防腐运输","冷链"],"negative":["画作","配色","油画","展览作品","诗歌意象"],"domains":["D04","D06"]}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "filters": {
+    "and": [
+      "domains.contains(\"D07\")",
+      "ai_status == \"approved\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "经济、金融与商业",
+      "order": [
+        "file.name",
+        "type",
+        "topics",
+        "verification"
+      ]
+    }
+  ]
+}

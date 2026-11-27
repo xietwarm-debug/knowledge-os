@@ -18,7 +18,9 @@ local-assets/
 .obsidian/
 # Build caches
 __pycache__/
-*.py[cod]
+# Runtime lock of the experiment vault (empty file, recreated on demand)
+Knowledge-OS-Lab/System/lab.lock
+vault-lab-template/System/lab.lock*.py[cod]
 .venv/
 .pytest_cache/
 node_modules/

@@ -1,0 +1,20 @@
+{
+  "filters": {
+    "and": [
+      "domains.contains(\"D04\")",
+      "ai_status == \"approved\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "工程、制造与基础设施",
+      "order": [
+        "file.name",
+        "type",
+        "topics",
+        "verification"
+      ]
+    }
+  ]
+}

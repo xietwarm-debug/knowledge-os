@@ -1,0 +1,21 @@
+{
+  "filters": {
+    "or": [
+      "ai_status == \"pending\"",
+      "ai_status == \"review\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "待审核灵感",
+      "order": [
+        "file.name",
+        "type",
+        "domains",
+        "ai_status",
+        "created"
+      ]
+    }
+  ]
+}

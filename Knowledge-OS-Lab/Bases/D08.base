@@ -1,0 +1,20 @@
+{
+  "filters": {
+    "and": [
+      "domains.contains(\"D08\")",
+      "ai_status == \"approved\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "政治、法律与国际关系",
+      "order": [
+        "file.name",
+        "type",
+        "topics",
+        "verification"
+      ]
+    }
+  ]
+}

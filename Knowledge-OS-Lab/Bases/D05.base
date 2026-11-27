@@ -1,0 +1,20 @@
+{
+  "filters": {
+    "and": [
+      "domains.contains(\"D05\")",
+      "ai_status == \"approved\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "能源、资源与生态环境",
+      "order": [
+        "file.name",
+        "type",
+        "topics",
+        "verification"
+      ]
+    }
+  ]
+}

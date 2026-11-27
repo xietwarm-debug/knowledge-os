@@ -1,0 +1,24 @@
+{
+  "envelope_version": 1,
+  "proposal_id": "f1d7bbec-3110-4439-aec6-a65b540583a3",
+  "note_id": "673bfba2-c588-4fd4-ba90-9b2326eeb04e",
+  "input_hash": "442543a01000efe38cf8ca894920d6ac0a291db0bdf71c27313adc848d85a97e",
+  "source_revision": "c3e59e528314c45ea6811bb92c1e0531ba64b01e8306b6927769441b27536e18",
+  "vocab_version": "1.0.0",
+  "privacy": "synthetic",
+  "model_id": "local-controlled-rules-v1",
+  "generated_at": "2026-11-27T15:39:40Z",
+  "candidate_revisions": {},
+  "response": {
+    "suggested_title": "校园食堂按克称重会减少剩饭吗？",
+    "type": "question",
+    "statement_kind": "question",
+    "domain_ids": [],
+    "approved_topic_ids": [],
+    "topic_suggestions": [],
+    "verification": "unverified",
+    "links": []
+  },
+  "status": "consumed",
+  "receipt_id": "b6f8dcf4-4ef6-4c18-a4ef-66b5e50d8ceb"
+}

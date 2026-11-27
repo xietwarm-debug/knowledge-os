@@ -1,0 +1,20 @@
+{
+  "filters": {
+    "and": [
+      "type == \"source\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "来源卡",
+      "order": [
+        "file.name",
+        "domains",
+        "source_kind",
+        "verification",
+        "created"
+      ]
+    }
+  ]
+}

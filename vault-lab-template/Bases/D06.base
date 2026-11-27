@@ -1,0 +1,20 @@
+{
+  "filters": {
+    "and": [
+      "domains.contains(\"D06\")",
+      "ai_status == \"approved\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "农业与食品",
+      "order": [
+        "file.name",
+        "type",
+        "topics",
+        "verification"
+      ]
+    }
+  ]
+}

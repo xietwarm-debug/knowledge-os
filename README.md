@@ -1,6 +1,6 @@
 # Knowledge OS · 预研工程
 
-**这是可运行的 Phase 0 预研工程，不是已经上线的 Obsidian 插件。** Python 3.10+，无需 pip 安装任何依赖。Node.js、Git 和 Obsidian 客户端是后续工程环境；第一版网关仅使用 Python 标准库。
+**当前包含 Phase 0 预研和 Phase 1 独立实验库 `Knowledge-OS-Lab`，不是已上线插件或生产迁移。** 实验使用见 `docs/LAB_GUIDE.md`；完整评审和后续边界见 `docs/PHASE_1_REVIEW.md`、`docs/PHASE_2_HANDOFF.md`。 Python 3.10+，无需 pip 安装任何依赖。Node.js、Git 和 Obsidian 客户端是后续工程环境；第一版网关仅使用 Python 标准库。
 
 ## 1. Windows 快速开始（DeepSeek Harness）
 

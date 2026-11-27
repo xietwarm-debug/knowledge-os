@@ -1,0 +1,21 @@
+{
+  "filters": {
+    "and": [
+      "file.folder == \"Inbox\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "全部捕获",
+      "order": [
+        "file.name",
+        "type",
+        "domains",
+        "topics",
+        "ai_status",
+        "created"
+      ]
+    }
+  ]
+}

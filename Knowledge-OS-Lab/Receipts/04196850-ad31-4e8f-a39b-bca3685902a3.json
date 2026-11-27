@@ -1,0 +1,36 @@
+{
+  "receipt_version": 1,
+  "receipt_id": "04196850-ad31-4e8f-a39b-bca3685902a3",
+  "note_id": "47606aa6-3d42-4422-be14-be13b5bf4052",
+  "proposal_id": "fe106a45-a511-460c-9a4a-b8e8dad9f0be",
+  "approved_at": "2026-11-27T12:16:39Z",
+  "action": "approve_selected",
+  "source_revision": "be4eb9c866c84979997457ad3a70a7402e78f1befea38cc057e022a5e2866755",
+  "previous_state": {
+    "type": "idea",
+    "statement_kind": null,
+    "related": [],
+    "domains": [],
+    "ai_status": "pending",
+    "topics": []
+  },
+  "decision": {
+    "type": "question",
+    "statement_kind": "question",
+    "domains": [
+      "D07"
+    ],
+    "topics": [
+      "T-0006"
+    ],
+    "verification": "unverified",
+    "links": [
+      {
+        "target_id": "272b8da7-f6a4-4e96-acb2-869e92df1ade",
+        "relation": "related",
+        "reason": "命中受控主题或概念别名，请核对实际语境。"
+      }
+    ],
+    "reject_reason": null
+  }
+}
