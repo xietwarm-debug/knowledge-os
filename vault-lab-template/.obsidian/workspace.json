@@ -1,0 +1,30 @@
+{
+  "main": {
+    "id": "kos-main",
+    "type": "split",
+    "direction": "vertical",
+    "children": [
+      {
+        "id": "kos-tabs",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "kos-home-leaf",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "首页.md",
+                "mode": "preview",
+                "source": false
+              },
+              "title": "首页"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "active": "kos-home-leaf",
+  "lastOpenFiles": []
+}

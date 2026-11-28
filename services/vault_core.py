@@ -742,7 +742,7 @@ class Vault:
         atomic_write(path, write_document(note, meta), data)
         return {'note_id': note_id, 'status': 'registered', 'path': relative}
 
-    def capture(self, raw, privacy='private'):
+    def capture(self, raw, privacy='private', *, readable_name=False):
         if privacy not in ('private', 'synthetic') or not isinstance(raw, str) or not raw.strip():
             raise VaultError('Capture requires nonempty text and private/synthetic privacy.')
         if len(raw.encode('utf-8')) > 65536:
@@ -752,11 +752,25 @@ class Vault:
                 'topics': [], 'source_kind': 'synthetic' if privacy == 'synthetic' else 'personal',
                 'verification': 'unverified', 'understanding': 'not_assessed', 'ai_status': 'pending', 'privacy': privacy}
         body = raw.encode('utf-8')
-        path = self.path(f'Inbox/{note_id}.md')
-        path.parent.mkdir(exist_ok=True)
-        with path.open('xb') as handle:
-            handle.write(write_document({'newline': b'\n', 'body': body}, meta))
-        return note_id
+        stem = note_id
+        if readable_name:
+            first_line = raw.strip().splitlines()[0]
+            stem = re.sub(r'[<>:"/\\|?*#^\[\]\x00-\x1f]', ' ', first_line)
+            stem = ' '.join(stem.split())[:48].strip(' .') or '随手记'
+            if re.match(r'^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)', stem, re.I):
+                stem = '笔记 ' + stem
+        document = write_document({'newline': b'\n', 'body': body}, meta)
+        for number in range(1, 10001):
+            name = stem if number == 1 else f'{stem}（{number}）'
+            path = self.path(f'Inbox/{name}.md')
+            path.parent.mkdir(exist_ok=True)
+            try:
+                with path.open('xb') as handle:
+                    handle.write(document)
+            except FileExistsError:
+                continue
+            return note_id
+        raise VaultError('同名笔记过多，请调整开头后重试。')
 
     def recall(self, raw, exclude_id):
         candidates = self.candidates(exclude_id)

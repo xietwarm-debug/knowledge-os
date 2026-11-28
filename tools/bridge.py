@@ -92,11 +92,11 @@ def cmd_capture(vault, args):
     body = read_body()
     if not body or not body.strip():
         raise VaultError('Capture needs some text.')
-    note_id = vault.capture(body, args.privacy)
+    note_id = vault.capture(body, args.privacy, readable_name=True)
     return {'ok': True, 'note_id': note_id, 'privacy': args.privacy,
             'bytes': len(body.encode('utf-8')),
             'whitespace_preserved': True,
-            'message': '已存入 Inbox（原文原样保留），可在审核面板处理。'}
+            'message': '已存入灵感收件箱（原文原样保留），可在审核面板处理。'}
 
 
 def _pending_note_summary(vault, note_id, note, proposal):
@@ -108,7 +108,7 @@ def _pending_note_summary(vault, note_id, note, proposal):
             title = safe_title(target)
             target_domains = target['meta']['domains']
         except VaultError:
-            title, target_domains = link['target_id'], []
+            title, target_domains = '目标笔记已移动', []
         links.append({'target_id': link['target_id'],
                       'title': title,
                       'domains': domain_labels(vault, target_domains),

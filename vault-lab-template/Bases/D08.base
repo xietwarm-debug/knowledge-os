@@ -1,19 +1,70 @@
 {
   "filters": {
     "and": [
-      "domains.contains(\"D08\")",
-      "ai_status == \"approved\""
+      "file.ext == \"md\"",
+      "file.inFolder(\"Inbox\") || file.inFolder(\"Notes\") || file.inFolder(\"Sources\")",
+      "note.ai_status == \"approved\"",
+      "note.domains.contains(\"D08\")"
     ]
+  },
+  "formulas": {
+    "kind": "if(note.type == \"idea\", \"灵感\", if(note.type == \"question\", \"问题\", if(note.type == \"concept\", \"概念\", if(note.type == \"source\", \"资料\", if(note.type == \"research\", \"研究\", \"笔记\")))))",
+    "state": "if(note.ai_status == \"pending\", \"待整理\", if(note.ai_status == \"review\", \"待审核\", if(note.ai_status == \"approved\", \"已批准\", if(note.ai_status == \"deferred\", \"稍后处理\", if(note.ai_status == \"conflict\", \"需要裁决\", \"尚未整理\")))))",
+    "area": "if(note.domains, note.domains.map(if(value == \"D01\", \"数学与基础科学\", if(value == \"D02\", \"信息与计算技术\", if(value == \"D03\", \"生命科学与医疗健康\", if(value == \"D04\", \"工程、制造与基础设施\", if(value == \"D05\", \"能源、资源与生态环境\", if(value == \"D06\", \"农业与食品\", if(value == \"D07\", \"经济、金融与商业\", if(value == \"D08\", \"政治、法律与国际关系\", if(value == \"D09\", \"社会、人口与教育\", if(value == \"D10\", \"心理、行为与认知\", if(value == \"D11\", \"历史、哲学与宗教\", if(value == \"D12\", \"文化、艺术与传播\", \"其他领域\"))))))))))))).join(\"、\"), \"待归类\")"
+  },
+  "properties": {
+    "file.name": {
+      "displayName": "笔记"
+    },
+    "file.mtime": {
+      "displayName": "最近编辑"
+    },
+    "note.created": {
+      "displayName": "记录时间"
+    },
+    "formula.kind": {
+      "displayName": "类型"
+    },
+    "formula.state": {
+      "displayName": "整理状态"
+    },
+    "formula.area": {
+      "displayName": "领域"
+    }
   },
   "views": [
     {
-      "type": "table",
+      "type": "cards",
       "name": "政治、法律与国际关系",
       "order": [
         "file.name",
-        "type",
-        "topics",
-        "verification"
+        "formula.kind",
+        "formula.area",
+        "formula.state",
+        "file.mtime"
+      ],
+      "sort": [
+        {
+          "property": "file.mtime",
+          "direction": "DESC"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "知识清单",
+      "order": [
+        "file.name",
+        "formula.kind",
+        "formula.area",
+        "formula.state",
+        "file.mtime"
+      ],
+      "sort": [
+        {
+          "property": "file.mtime",
+          "direction": "DESC"
+        }
       ]
     }
   ]

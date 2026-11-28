@@ -30,7 +30,7 @@ class LabTests(unittest.TestCase):
 
     def test_vault_is_synthetic_and_has_navigation(self):
         self.assertTrue((self.path / '.obsidian' / 'app.json').exists())
-        self.assertEqual(len(list((self.path / 'World').glob('D*.md'))), 12)
+        self.assertEqual(sum('![[Bases/D' in p.read_text(encoding='utf-8') for p in (self.path / 'World').glob('*.md')), 12)
         self.assertTrue((self.path / 'START-HERE.md').exists())
         self.assertGreaterEqual(len(self.vault.candidates()), 8)
 

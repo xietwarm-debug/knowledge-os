@@ -32,10 +32,10 @@ SKIP_DIRS = {'.obsidian', 'Bases', 'Templates'}
 
 
 def tracked_files(staged=False):
-    args = ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACMR'] if staged else \
-           ['git', 'ls-files']
+    args = ['git', 'diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR'] if staged else \
+           ['git', 'ls-files', '-z']
     out = subprocess.check_output(args, cwd=ROOT, text=True, encoding='utf-8')
-    return [Path(line) for line in out.splitlines() if line.strip()]
+    return [Path(line) for line in out.split('\0') if line]
 
 
 def scan_private_notes(files):

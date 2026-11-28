@@ -39,3 +39,5 @@ reports/*.zip
 # Test scratch directories
 /tmp*/
 /sandbox/tmp*/
+
+**/.obsidian/plugins/knowledge-os/data.json

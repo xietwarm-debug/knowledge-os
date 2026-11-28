@@ -24,6 +24,41 @@ const DEFAULT_SETTINGS = {
   defaultPrivacy: 'private',
 };
 
+const RELATIONS = { related: '相关', example_of: '举例', contrasts_with: '对照', extends: '延伸' };
+const ROLES = { current: '当前版本', original: '编辑前', intended: '建议版本', absent: '文件缺失' };
+
+function friendlyError(detail) {
+  const message = String(detail || '');
+  if (/stale|changed|digest|proposal|版本|变化/i.test(message)) return '笔记或建议已更新，请刷新并重新审核。';
+  if (/private|privacy|隐私/i.test(message)) return '当前隐私设置禁止此操作。';
+  if (/spawn|ENOENT|bridge|引擎/i.test(message)) return '本地引擎未连接，请在设置中检查运行环境。';
+  if (/64 KiB|too long/i.test(message)) return '本次记录过长，请拆成几条笔记。';
+  if (/^[\p{Script=Han}，。！？、；：·\s]+$/u.test(message)) return message;
+  return '操作未完成。请刷新后重试，或在设置中检查本地引擎。';
+}
+
+function ask(app, title, question, needsText) {
+  return new Promise((resolve) => {
+    class Decision extends Modal {
+      onOpen() {
+        this.contentEl.createEl('h2', { text: title });
+        this.contentEl.createEl('p', { text: question });
+        const input = needsText && this.contentEl.createEl('textarea', { cls: 'kos-capture-input' });
+        const row = this.contentEl.createDiv({ cls: 'kos-actions' });
+        row.createEl('button', { text: '取消' }).onclick = () => this.close();
+        row.createEl('button', { text: '确认', cls: 'mod-cta' }).onclick = () => {
+          if (input && !input.value.trim()) { new Notice('请填写理由。'); return; }
+          this.answer = input ? input.value.trim() : true;
+          this.close();
+        };
+        if (input) input.focus();
+      }
+      onClose() { this.contentEl.empty(); resolve(this.answer || null); }
+    }
+    new Decision(app).open();
+  });
+}
+
 /* ---------------------------------------------------------------- bridge */
 class Bridge {
   constructor(plugin) {
@@ -63,6 +98,8 @@ class Bridge {
       let out = '';
       let err = '';
       const timer = setTimeout(() => { try { child.kill(); } catch (e) {} }, 120000);
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
       child.stdout.on('data', (d) => { out += d.toString('utf8'); });
       child.stderr.on('data', (d) => { err += d.toString('utf8'); });
       child.on('error', (e) => {
@@ -114,7 +151,7 @@ class CaptureModal extends Modal {
 
   onOpen() {
     const { contentEl } = this;
-    contentEl.createEl('h2', { text: '快速捕获' });
+    contentEl.createEl('h2', { text: '记录灵感' });
     contentEl.createEl('p', {
       text: '原文按你写的原样保存（首尾空格与换行都保留），稍后审核。',
       cls: 'kos-hint',
@@ -136,7 +173,7 @@ class CaptureModal extends Modal {
 
     this.status = contentEl.createEl('p', { cls: 'kos-hint' });
     const actions = contentEl.createDiv({ cls: 'kos-actions' });
-    this.saveBtn = actions.createEl('button', { text: '存入 Inbox', cls: 'mod-cta' });
+    this.saveBtn = actions.createEl('button', { text: '保存灵感', cls: 'mod-cta' });
     this.saveBtn.onclick = () => this.submit();
     actions.createEl('button', { text: '取消' }).onclick = () => this.close();
     this.actionsRow = actions;
@@ -161,12 +198,12 @@ class CaptureModal extends Modal {
     const res = await this.plugin.bridge.capture(text, this.privacy);
     this.busy = false;
     if (res.ok) {
-      new Notice('已捕获（' + (res.privacy === 'private' ? '私人' : '合成') + '），原文原样保留。');
+      new Notice('已记录（' + (res.privacy === 'private' ? '私人' : '合成') + '），原文原样保留。');
       this.close();
       this.plugin.refreshReviewView();
       if (this.plugin.settings.autoOpenReview) this.plugin.openReviewView();
     } else {
-      this.status.setText('保存失败：' + (res.error || '未知错误'));
+      this.status.setText('保存失败：' + friendlyError(res.error));
       this.status.addClass('kos-error');
     }
   }
@@ -180,7 +217,7 @@ class SearchModal extends Modal {
 
   onOpen() {
     const { contentEl } = this;
-    contentEl.createEl('h2', { text: '中文检索' });
+    contentEl.createEl('h2', { text: '搜索笔记' });
     this.input = contentEl.createEl('input', {
       cls: 'kos-search-input',
       attr: { type: 'text', placeholder: '例如：现金流 / 周转资金' },
@@ -199,15 +236,17 @@ class SearchModal extends Modal {
     this.results.empty();
     if (!query) return;
     const res = await this.plugin.bridge.search(query);
+    if (query !== this.input.value.trim() || !this.results.isConnected) return;
+    this.results.empty();
     if (!res.ok) {
-      this.results.createEl('p', { text: '检索失败：' + (res.error || ''), cls: 'kos-error' });
+      this.results.createEl('p', { text: '检索失败：' + friendlyError(res.error), cls: 'kos-error' });
       return;
     }
     this.results.createEl('p', { text: `命中 ${res.count} 条`, cls: 'kos-hint' });
     for (const item of res.items || []) {
       const row = this.results.createDiv({ cls: 'kos-result' });
-      const link = row.createEl('a', { text: item.title, cls: 'kos-result-title' });
-      link.onclick = () => { this.open(item.note_id); this.close(); };
+      const link = row.createEl('button', { text: item.title, cls: 'kos-result-title' });
+      link.onclick = () => { this.openResult(item.note_id); this.close(); };
       if (item.domains && item.domains.length) {
         row.createEl('span', {
           text: item.domains.map((d) => d.label).join(' · '), cls: 'kos-badge' });
@@ -216,12 +255,13 @@ class SearchModal extends Modal {
     }
   }
 
-  open(noteId) {
+  openResult(noteId) {
     const match = this.app.vault.getMarkdownFiles().find((f) => {
       const cache = this.app.metadataCache.getFileCache(f);
       return cache && cache.frontmatter && cache.frontmatter.id === noteId;
     });
     if (match instanceof TFile) this.app.workspace.getLeaf(false).openFile(match);
+    else new Notice('笔记刚刚移动或仍在建立索引，请稍后再试。');
   }
 
   onClose() { this.contentEl.empty(); }
@@ -232,7 +272,7 @@ class ReviewView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.tab = 'pending'; }
 
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return 'Knowledge OS 审核'; }
+  getDisplayText() { return '审核中心'; }
   getIcon() { return 'checkmark-done'; }
 
   async onOpen() { await this.render(); }
@@ -241,19 +281,19 @@ class ReviewView extends ItemView {
     const c = this.contentEl;
     c.empty();
     c.addClass('kos-review');
-    c.createEl('h2', { text: 'Knowledge OS' });
+    c.createEl('h2', { text: '审核中心' });
 
     if (!this.plugin.bridge.available()) {
       const warn = c.createDiv({ cls: 'kos-card kos-error' });
-      warn.createEl('p', { text: '找不到引擎：' + this.plugin.bridge.script() });
-      warn.createEl('p', { text: '请在 设置 → Knowledge OS 填写「引擎目录」。' });
+      warn.createEl('p', { text: '本地引擎未连接，仍可浏览已保存的笔记。' });
+      warn.createEl('p', { text: '请在 设置 → 知识工作台 填写「引擎目录」。' });
       return;
     }
 
     const res = await this.plugin.bridge.queue();
     if (!res.ok) {
       const box = c.createDiv({ cls: 'kos-card' });
-      box.createEl('p', { text: '读取失败：' + (res.error || ''), cls: 'kos-error' });
+      box.createEl('p', { text: '读取失败：' + friendlyError(res.error), cls: 'kos-error' });
       box.createEl('button', { text: '重试' }).onclick = () => this.render();
       return;
     }
@@ -290,14 +330,14 @@ class ReviewView extends ItemView {
     }
     const meta = card.createDiv({ cls: 'kos-meta' });
     meta.createSpan({ text: item.privacy === 'private' ? '🔒 私人' : '合成' });
-    meta.createSpan({ text: item.model_id || 'local' });
+    meta.createSpan({ text: item.model_id === 'local-controlled-rules-v1' || !item.model_id ? '本地规则建议' : '模型建议' });
     if (item.remote_status && item.remote_status !== 'not_requested') {
-      meta.createSpan({ text: '远程：' + item.remote_status });
+      meta.createSpan({ text: ({ applied: '模型建议可用', failed: '模型暂不可用', rejected_by_contract: '模型建议未通过校验' })[item.remote_status] || '模型状态待确认' });
     }
     card.createEl('p', { text: item.excerpt, cls: 'kos-excerpt' });
 
     if (item.error) {
-      card.createEl('p', { text: '⚠ ' + item.error, cls: 'kos-error' });
+      card.createEl('p', { text: friendlyError(item.error), cls: 'kos-error' });
       const retry = card.createDiv({ cls: 'kos-actions' });
       retry.createEl('button', { text: '重试建议' }).onclick = () => this.plugin.bridge.propose(item.note_id)
         .then(() => this.render());
@@ -332,7 +372,7 @@ class ReviewView extends ItemView {
       if (link.domains && link.domains.length) {
         label.createEl('span', { text: ' ' + link.domains.map((d) => d.label).join('/'), cls: 'kos-badge' });
       }
-      label.createEl('div', { text: `${link.relation} · ${link.reason}`, cls: 'kos-reason' });
+      label.createEl('div', { text: `${RELATIONS[link.relation] || '关联'} · ${link.reason}`, cls: 'kos-reason' });
     }
 
     const actions = card.createDiv({ cls: 'kos-actions' });
@@ -342,10 +382,10 @@ class ReviewView extends ItemView {
         b.disabled = true;
         const r = await fn();
         b.disabled = false;
-        if (r.ok) { new Notice('已处理：' + r.action); await this.render(); }
+        if (r.ok) { new Notice('已处理：' + text); await this.render(); }
         else {
           const err = card.createDiv({ cls: 'kos-error' });
-          err.setText('失败：' + (r.error || ''));
+          err.setText('失败：' + friendlyError(r.error));
           err.createEl('button', { text: '重试' }).onclick = () => { err.remove(); b.click(); };
         }
       };
@@ -370,8 +410,8 @@ class ReviewView extends ItemView {
     } else {
       btn('只批准分类', 'mod-cta', () => this.plugin.bridge.review(item.note_id, item.proposal_id, 'approve-no-links'));
     }
-    btn('全部拒绝', '', () => {
-      const reason = window.prompt('拒绝理由（必填）', '');
+    btn('全部拒绝', '', async () => {
+      const reason = await ask(this.app, '拒绝建议', '请写下拒绝理由。', true);
       if (!reason) return Promise.resolve({ ok: false, error: '拒绝需要理由' });
       return this.plugin.bridge.review(item.note_id, item.proposal_id, 'reject', ['--reason', reason]);
     });
@@ -384,18 +424,18 @@ class ReviewView extends ItemView {
     const meta = card.createDiv({ cls: 'kos-meta' });
     (item.domains || []).forEach((d) => meta.createEl('span', { text: d.label, cls: 'kos-badge' }));
     if (item.related && item.related.length) {
-      card.createEl('p', { text: '关联：' + item.related.join(' '), cls: 'kos-excerpt' });
+      card.createEl('p', { text: `已发布 ${item.related.length} 条关联`, cls: 'kos-excerpt' });
     }
     const actions = card.createDiv({ cls: 'kos-actions' });
     const b = actions.createEl('button', { text: '撤销批准' });
     b.onclick = async () => {
-      const reason = window.prompt('撤销理由（必填）', '');
+      const reason = await ask(this.app, '撤销批准', '请写下撤销理由。', true);
       if (!reason) return;
       const r = await this.plugin.bridge.revoke(item.note_id, reason);
       if (r.ok) { new Notice('已撤销'); await this.render(); }
       else {
         const err = card.createDiv({ cls: 'kos-error' });
-        err.setText('撤销失败：' + (r.error || ''));
+        err.setText('撤销失败：' + friendlyError(r.error));
         err.createEl('button', { text: '重试' }).onclick = () => { err.remove(); b.click(); };
       }
     };
@@ -403,14 +443,14 @@ class ReviewView extends ItemView {
 
   renderConflict(list, item) {
     const card = list.createDiv({ cls: 'kos-card' });
-    card.createEl('h3', { text: '版本冲突：' + (item.note_relpath || item.journal_id) });
-    card.createEl('p', { text: item.reason || '', cls: 'kos-excerpt' });
+    card.createEl('h3', { text: '版本冲突：' + (this.plugin.titleFor(item.note_id) || '待核对笔记') });
+    card.createEl('p', { text: '笔记出现多个版本，请核对后选择要保留的一份。', cls: 'kos-excerpt' });
     if (item.pending_observation) {
       card.createEl('p', { text: '还有一个最新版本等待保存，运行一次恢复即可补存。', cls: 'kos-hint' });
     }
     const table = card.createDiv({ cls: 'kos-meta' });
     for (const o of item.observations || []) {
-      table.createEl('span', { text: `${o.role} · ${o.bytes}B · ${String(o.sha).slice(0, 8)}`, cls: 'kos-badge' });
+      table.createEl('span', { text: `${ROLES[o.role] || '保存版本'} · ${o.bytes} 字节 · ${String(o.sha).slice(0, 8)}`, cls: 'kos-badge' });
     }
     card.createEl('p', {
       text: '当前版本摘要：' + String(item.current_sha || '').slice(0, 12),
@@ -422,13 +462,13 @@ class ReviewView extends ItemView {
         text: choice === 'current' ? '保留当前' : choice === 'original' ? '回到原始' : '采用建议版本',
       });
       b.onclick = async () => {
-        const ok = window.confirm(`确认以「${b.textContent}」为准？会覆盖当前文件内容。`);
+        const ok = await ask(this.app, '确认保留版本', `选择「${b.textContent}」将覆盖当前文件内容。`, false);
         if (!ok) return;
         const r = await this.plugin.bridge.resolve(item.journal_id, choice, item.current_sha);
         if (r.ok) { new Notice('已裁决'); await this.render(); }
         else {
           const err = card.createDiv({ cls: 'kos-error' });
-          err.setText('裁决失败：' + (r.error || ''));
+          err.setText('裁决失败：' + friendlyError(r.error));
           err.createEl('button', { text: '重试' }).onclick = () => { err.remove(); b.click(); };
         }
       };
@@ -443,25 +483,47 @@ module.exports = class KnowledgeOSPlugin extends Plugin {
     this.bridge = new Bridge(this);
     this.registerView(VIEW_TYPE, (leaf) => new ReviewView(leaf, this));
 
-    this.addRibbonIcon('plus-circle', 'Knowledge OS：快速捕获', () => new CaptureModal(this.app, this).open());
-    this.addRibbonIcon('checkmark-done', 'Knowledge OS：审核', () => this.openReviewView());
-    this.addRibbonIcon('search', 'Knowledge OS：中文检索', () => new SearchModal(this.app, this).open());
+    this.addRibbonIcon('plus-circle', '知识工作台：记录灵感', () => new CaptureModal(this.app, this).open());
+    this.addRibbonIcon('checkmark-done', '知识工作台：审核', () => this.openReviewView());
+    this.addRibbonIcon('search', '知识工作台：搜索笔记', () => new SearchModal(this.app, this).open());
 
-    this.addCommand({ id: 'kos-capture', name: '快速捕获',
+    this.addCommand({ id: 'kos-capture', name: '记录灵感',
       hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'k' }],
       callback: () => new CaptureModal(this.app, this).open() });
     this.addCommand({ id: 'kos-review', name: '打开审核面板', callback: () => this.openReviewView() });
-    this.addCommand({ id: 'kos-search', name: '中文检索', callback: () => new SearchModal(this.app, this).open() });
+    this.addCommand({ id: 'kos-search', name: '搜索笔记', callback: () => new SearchModal(this.app, this).open() });
     this.addCommand({ id: 'kos-stats', name: '查看统计', callback: async () => {
       const res = await this.bridge.run(['stats']);
       new Notice(res.ok ? `笔记 ${res.notes} 条，待审核 ${res.pending} 条`
-        : '读取失败：' + (res.error || ''));
+        : '读取失败：' + friendlyError(res.error));
     } });
 
+    this.registerMarkdownCodeBlockProcessor('kos-actions', (_source, el) => {
+      const row = el.createDiv({ cls: 'kos-actions kos-home-actions' });
+      row.createEl('button', { text: '记录灵感', cls: 'mod-cta' }).onclick = () => new CaptureModal(this.app, this).open();
+      row.createEl('button', { text: '搜索笔记' }).onclick = () => new SearchModal(this.app, this).open();
+      row.createEl('button', { text: '审核中心' }).onclick = () => this.openReviewView();
+    });
+    this.registerEvent(this.app.workspace.on('file-open', (file) => {
+      if (!file || !(file.path === '首页.md' || /^(World|Dashboards)\//.test(file.path))) return;
+      const leaf = this.app.workspace.activeLeaf;
+      const view = leaf?.getViewState();
+      if (view?.type === 'markdown' && view.state?.file === file.path && view.state.mode !== 'preview') {
+        void leaf.setViewState({ ...view, state: { ...view.state, mode: 'preview' } });
+      }
+    }));
     this.addSettingTab(new KnowledgeOSSettingTab(this.app, this));
-    this.app.workspace.onLayoutReady(() => {
+    this.app.workspace.onLayoutReady(async () => {
+      if (!this.settings.homeOpened) {
+        const home = this.app.vault.getAbstractFileByPath('首页.md');
+        if (home instanceof TFile) {
+          await this.app.workspace.getLeaf(false).openFile(home, { state: { mode: 'preview' } });
+          this.settings.homeOpened = true;
+          await this.saveSettings();
+        }
+      }
       if (!this.bridge.available()) {
-        new Notice('Knowledge OS：找不到引擎，请在插件设置里填写「引擎目录」。', 10000);
+        new Notice('知识工作台：找不到引擎，请在插件设置里填写「引擎目录」。', 10000);
       }
       if (this.settings.autoOpenReview) this.openReviewView();
     });
@@ -479,6 +541,11 @@ module.exports = class KnowledgeOSPlugin extends Plugin {
       dir = parent;
     }
     return configured || this.app.vault.adapter.getBasePath();
+  }
+
+  titleFor(id) {
+    const file = this.app.vault.getMarkdownFiles().find((f) => this.app.metadataCache.getFileCache(f)?.frontmatter?.id === id);
+    return file && !/^[0-9a-f-]{36}$/i.test(file.basename) ? file.basename : '';
   }
 
   async openReviewView() {
@@ -506,20 +573,22 @@ class KnowledgeOSSettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl('h2', { text: 'Knowledge OS 设置' });
+    containerEl.createEl('h2', { text: '知识工作台设置' });
     const bridge = this.plugin.bridge;
 
     containerEl.createEl('p', {
-      text: '引擎目录：' + (bridge.available() ? '✅ ' + bridge.root : '❌ 未找到 tools/bridge.py'),
+      text: bridge.available() ? '本地工作台已连接' : '尚未找到工作台，请展开高级设置检查目录。',
       cls: bridge.available() ? 'kos-hint' : 'kos-error',
     });
 
-    new Setting(containerEl)
-      .setName('引擎目录')
-      .setDesc('包含 tools/bridge.py 的工程目录。留空则自动从 Vault 目录向上查找。')
-      .addText((t) => t.setPlaceholder('E:\\Work\\Knowledge-OS\\Knowledge-OS-Codex')
+    const advanced = containerEl.createEl('details');
+    advanced.createEl('summary', { text: '高级设置 · 本地运行环境' });
+    new Setting(advanced)
+      .setName('工作台目录')
+      .setDesc('默认自动查找。仅在移动过工作台后填写安装位置。')
+      .addText((t) => t.setPlaceholder('自动查找')
         .setValue(this.plugin.settings.engineRoot)
-        .onChange(async (v) => { this.plugin.settings.engineRoot = v.trim(); await this.plugin.saveSettings(); this.display(); }))
+        .onChange(async (v) => { this.plugin.settings.engineRoot = v.trim(); await this.plugin.saveSettings(); }))
       .addButton((b) => b.setButtonText('自动检测').onClick(async () => {
         this.plugin.settings.engineRoot = '';
         await this.plugin.saveSettings();
@@ -527,15 +596,15 @@ class KnowledgeOSSettingTab extends PluginSettingTab {
         new Notice(bridge.available() ? '已找到：' + bridge.root : '仍未找到引擎');
       }));
 
-    new Setting(containerEl)
-      .setName('Python 路径')
-      .setDesc('运行 bridge.py 的解释器。')
+    new Setting(advanced)
+      .setName('Python 运行程序')
+      .setDesc('保留默认值即可。')
       .addText((t) => t.setValue(this.plugin.settings.pythonPath)
         .onChange(async (v) => { this.plugin.settings.pythonPath = v.trim() || 'python'; await this.plugin.saveSettings(); }));
 
     new Setting(containerEl)
       .setName('默认隐私')
-      .setDesc('私人（推荐）：任何模型都不得接触。合成：仅用于测试数据。')
+      .setDesc('私人笔记禁止外发。合成标签仅用于为测试而编写的内容。')
       .addDropdown((d) => d.addOption('private', '私人 · 禁止外发')
         .addOption('synthetic', '合成 · 可外发')
         .setValue(this.plugin.settings.defaultPrivacy)
@@ -553,20 +622,20 @@ class KnowledgeOSSettingTab extends PluginSettingTab {
       statusBox.querySelectorAll('.kos-engine-line').forEach((n) => n.remove());
       const res = await bridge.engine();
       if (!res.ok) {
-        statusBox.createEl('p', { text: '无法读取引擎状态：' + (res.error || ''), cls: 'kos-error kos-engine-line' });
+        statusBox.createEl('p', { text: '无法读取引擎状态：' + friendlyError(res.error), cls: 'kos-error kos-engine-line' });
         return;
       }
       const line = (text, cls) => statusBox.createEl('p', { text, cls: 'kos-engine-line ' + (cls || '') });
-      line(`规则引擎：可用（${res.rule_engine.model_id}）`);
+      line('本地规则建议可用，无需模型即可记录和浏览。');
       const local = res.local_model || {};
       line(local.configured
-        ? `本地模型：${local.model} @ ${local.base_url}（${local.flavor}）${local.trusts_private ? ' · 已授权处理私人笔记' : ' · 仅处理合成数据'}`
+        ? `本地模型：已配置${local.trusts_private ? ' · 已授权处理私人笔记' : ' · 仅处理合成数据'}`
         : '本地模型：未配置（使用规则引擎）', local.configured ? '' : 'kos-hint');
       line(res.remote && res.remote.configured
-        ? `远程模型：${res.remote.model || ''} @ ${res.remote.base_url} · 仅合成数据`
+        ? `远程模型：已配置 · 仅合成数据`
         : '远程模型：未配置（未授权出站）', 'kos-hint');
       if (local.loopback && !local.trusts_private) {
-        line('提示：localhost 只代表网络路径，不代表模型可信。私人笔记仍需在配置里显式授权 trusts_private。', 'kos-hint');
+        line('私人笔记仅在明确授权后才能使用本机模型。', 'kos-hint');
       }
     };
     paint();
@@ -578,13 +647,13 @@ class KnowledgeOSSettingTab extends PluginSettingTab {
         b.setButtonText('测试中…');
         const r = await bridge.testModel();
         b.setButtonText('测试');
-        new Notice(r.ok ? `连接成功：${r.model} 回复 ${r.reply}`
-          : '连接失败：' + (r.error || ''), 8000);
+        new Notice(r.ok ? '已连接，模型测试通过。'
+          : '连接失败：' + friendlyError(r.error), 8000);
       }))
       .addButton((b) => b.setButtonText('刷新状态').onClick(() => paint()));
 
     containerEl.createEl('p', {
-      text: '隐私：私人笔记在请求构造前就被拒绝；所有建议必须由你点击批准。',
+      text: '隐私：私人笔记禁止外发。分类与关联建议均需你确认后才会发布。',
       cls: 'kos-hint',
     });
   }

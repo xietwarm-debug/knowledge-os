@@ -76,7 +76,7 @@ def main():
     expected = manifest(VAULT)
     assert 'START-HERE.md' in expected and 'System/taxonomy.json' in expected
     assert 'System/EXPERIMENT.json' in expected
-    assert len(list((VAULT / 'World').glob('D*.md'))) == 12
+    assert sum('![[Bases/D' in p.read_text(encoding='utf-8') for p in (VAULT / 'World').glob('*.md')) == 12
     local = semantic_checks(VAULT)
     assert not local['problems'], local['problems']
     with TemporaryDirectory(dir=ROOT / 'sandbox') as temporary:

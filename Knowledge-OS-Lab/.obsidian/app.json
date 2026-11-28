@@ -1,0 +1,11 @@
+{
+  "alwaysUpdateLinks": true,
+  "newFileLocation": "folder",
+  "newFileFolderPath": "Inbox",
+  "attachmentFolderPath": "Attachments",
+  "showUnsupportedFiles": false,
+  "promptDelete": true,
+  "propertiesInDocument": "hidden",
+  "showInlineTitle": false,
+  "defaultViewMode": "preview"
+}

@@ -1,0 +1,29 @@
+/* Knowledge workspace: a catalogue of linked reading rooms. All navigation is native. */
+.theme-light { --kos-ink:#263754; --kos-accent:#305c88; --kos-paper:#f2f6fb; --kos-line:#bdcfdf; --kos-tint:#e5eef7; }
+.theme-dark { --kos-ink:#e0e8f5; --kos-accent:#a6c9f1; --kos-paper:#202936; --kos-line:#435467; --kos-tint:#2c3a4b; }
+:is(.kos-home,.kos-map,.kos-portal) { --file-line-width: 58rem; --h1-color:var(--kos-ink); --h2-color:var(--kos-ink); --link-color:var(--kos-accent); }
+:is(.kos-home,.kos-map,.kos-portal) h1 { font: 650 clamp(2rem,5vw,3.6rem)/1.25 "Noto Serif SC","Songti SC","SimSun",serif; letter-spacing:.035em; margin-block:.5em; }
+:is(.kos-home,.kos-map,.kos-portal) h2 { font-size:1.13rem; margin-block:1.8rem .65rem; }
+:is(.kos-home,.kos-map) .el-ul > ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); padding:0; gap:.6rem; list-style:none; }
+:is(.kos-home,.kos-map) .el-ul > ul > li { margin:0; padding:.85rem 1.1rem; background:var(--kos-paper); color:var(--text-muted); border:1px solid var(--kos-line); border-inline-start:.3rem solid var(--kos-accent); border-radius:.2rem .65rem .65rem .2rem; font-size:.88rem; line-height:1.6; position:relative; }
+:is(.kos-home,.kos-map) .el-ul > ul > li:has(a:is(:hover,:focus-visible)) { background:var(--kos-tint); }
+:is(.kos-home,.kos-map) .el-ul > ul > li .list-bullet { display:none; }
+:is(.kos-home,.kos-map) .el-ul > ul > li a.internal-link { display:block; color:var(--kos-ink); text-decoration:none; font-weight:650; font-size:1.04rem; }
+:is(.kos-home,.kos-map) .el-ul > ul > li a.internal-link::after { content:""; position:absolute; inset:0; }
+.kos-home .kos-actions button,.kos-portal .kos-actions button { min-height:2.65rem; padding-inline:1.1rem; }
+.kos-home .kos-actions button:first-child { background:var(--kos-accent); color:var(--background-primary); }
+:is(.kos-home,.kos-map,.kos-portal) :is(a,button):focus-visible { outline:2px solid var(--kos-accent); outline-offset:3px; }
+:is(.kos-portal,.kos-map) .bases-view { border-radius:.6rem; }
+@media(max-width:540px){ .kos-home .kos-actions { gap:.4rem; } .kos-home .kos-actions button { flex:1 1 7rem; } }
+
+/* 文件列表仅显示日常资料；事务、旧入口和视图定义仍由引擎按原路径读取。 */
+.nav-files-container .nav-folder:has(> .nav-folder-title:is([data-path="Receipts"],[data-path="System"],[data-path="Reviews"],[data-path="Bases"],[data-path="Attachments"],[data-path="Dashboards"],[data-path="World"])),
+.nav-file:has(> .nav-file-title:is([data-path="HOME.md"],[data-path="START-HERE.md"])) { display:none; }
+.nav-folder-title[data-path="Inbox"] { --kos-folder-name:"灵感收件箱"; }
+.nav-folder-title[data-path="Notes"] { --kos-folder-name:"知识笔记"; }
+.nav-folder-title[data-path="Sources"] { --kos-folder-name:"资料来源"; }
+.nav-folder-title:is([data-path="Inbox"],[data-path="Notes"],[data-path="Sources"]) .nav-folder-title-content { font-size:0; }
+.nav-folder-title:is([data-path="Inbox"],[data-path="Notes"],[data-path="Sources"]) .nav-folder-title-content::after { content:var(--kos-folder-name); font-size:var(--nav-item-size); }
+
+/* 标题栏保留当前笔记名，目录由工作台导航呈现。 */
+.view-header .view-header-breadcrumb { display:none; }

@@ -42,6 +42,18 @@ class BridgeCase(unittest.TestCase):
 
 
 class P01CapturePrivacyTests(BridgeCase):
+    def test_capture_titles_survive_collision_and_rename(self):
+        text = '灵感｜春日花园/读书札记'
+        first = self.capture(text, 'synthetic')['note_id']
+        second = self.capture(text, 'synthetic')['note_id']
+        a, b = self.vault.find(first), self.vault.find(second)
+        self.assertEqual(a['path'].stem, '灵感｜春日花园 读书札记')
+        self.assertEqual(b['path'].stem, a['path'].stem + '（2）')
+        self.assertNotEqual(first, second)
+        a['path'].rename(a['path'].with_name('春日读书.md'))
+        self.assertEqual(self.vault.find(first)['body'].decode('utf-8'), text)
+        self.assertEqual(self.vault.find(second)['body'], b['body'])
+
     def test_capture_defaults_to_private(self):
         out = self.capture('真实的私人记录，不该默认当成合成数据')
         self.assertEqual(out['privacy'], 'private')
@@ -159,7 +171,7 @@ class P03ReviewActionTests(BridgeCase):
         self.assertEqual(code, 0, res)
         related = self.vault.find(note_id)['meta']['related']
         self.assertEqual(len(related), 1, related)
-        self.assertIn(chosen_pair[0], related[0],
+        self.assertEqual(self.vault.find(chosen_pair[0])['path'], self.vault.resolve_link(related[0]),
                       'only the selected target may be published')
 
     def test_empty_selection_never_degrades_into_approve_all(self):

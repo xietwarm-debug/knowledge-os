@@ -1,3 +1,4 @@
+**打开中文工作台**　Windows 双击「打开知识工作台.pyw」，或在 Obsidian 中打开本工程的 Knowledge-OS-Lab 文件夹。详见[知识工作台使用指南](docs/知识工作台使用指南.md)。
 # Knowledge OS · 预研工程
 
 **当前包含 Phase 0 预研和 Phase 1 独立实验库 `Knowledge-OS-Lab`，不是已上线插件或生产迁移。** 实验使用见 `docs/LAB_GUIDE.md`；完整评审和后续边界见 `docs/PHASE_1_REVIEW.md`、`docs/PHASE_2_HANDOFF.md`。 Python 3.10+，无需 pip 安装任何依赖。Node.js、Git 和 Obsidian 客户端是后续工程环境；第一版网关仅使用 Python 标准库。
