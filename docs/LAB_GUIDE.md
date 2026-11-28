@@ -50,18 +50,29 @@ python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义�
 python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
 python tools/lab.py reopen <UUID>                          # 重开
 python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的
-python tools/lab.py recover
+python tools/lab.py recover                                # 逐条重放未应用回执
+python tools/lab.py relink                                 # 目标改名/移动后重建链接
 ```
 
-- `--proposal` 把批准绑定到你实际读过的那份提议。提议 ID 由内容哈希决定：建议、模型输出、词表或候选任一变化都会生成新 ID，旧 ID 批准会被拒绝。
-- 撤销是追加事件，不改写原回执。若审批后笔记被人工编辑过，撤销会拒绝（避免重置后续修改）。
-- `recover` 逐条重放未应用回执；损坏、缺失源笔记的回执被隔离并报告，健康项继续。
+- `--proposal` 把批准绑定到你实际读过的那份提议。提议 ID 由内容哈希决定：建议、模型输出、词表内容或候选任一变化都会生成新 ID，旧 ID 批准会被拒绝（词表同版本号但内容变化也会被拒绝）。
+- 撤销是追加事件，不改写原回执。若审批后笔记被人工编辑过，撤销会拒绝。
+- `recover` 先处理**事务日志**再处理回执：即使笔记被半写或截断到 0 字节，也会用日志里的原始字节还原（不依赖损坏文件可解析）。
+- `relink` 从回执中不可变的 `target_id` 重建 `related` 链接，使用目标**当前**的 Vault 路径，因此改名/移动后链接不会悬空。
+
+## 待注册队列
+
+`Inbox/` 里没有 frontmatter、空文件、或模板原样文件不会被当成知识记录，也不会阻断其他笔记。它们进入待注册队列：
+
+```powershell
+python tools/lab.py validate         # pending_registrations 列出待注册文件
+python tools/lab.py register Inbox/<文件名>.md --privacy synthetic
+```
 
 ## 并发与编辑器
 
 批准时工具对源文件持有 OS 级排他锁（跨进程有效）：在检查到写入的窗口内，Obsidian 的保存会**失败**而不是静默覆盖。锁前已发生的编辑会被检测、保留三版（editor / approval / expected）到 `<文件名>.conflict/` 并报冲突。
 
-**保证边界**：单次 replace 原子；进程崩溃可由回执重放恢复；**掉电耐久未验证**（仅 flush，无 fsync）。
+**保证边界**：写入采用「预写日志 → 锁内写入 → 记账 → 删日志」。进程中断（半写、截断、写后异常）可由日志还原原始字节；**掉电耐久未验证**（仅 flush，无 fsync，日志与笔记同卷）。
 
 ## 导航
 

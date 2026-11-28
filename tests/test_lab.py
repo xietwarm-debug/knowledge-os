@@ -710,7 +710,8 @@ class LabTests(unittest.TestCase):
         self.assertNotIn('![remote]', page)
         self.assertNotIn('<script>', page)
         self.assertIn('reason', page)
-        self.assertIn('[[272b8da7-f6a4-4e96-acb2-869e92df1ade|', page, 'candidate link stays openable')
+        self.assertIn(self.vault.link_for('272b8da7-f6a4-4e96-acb2-869e92df1ade'), page,
+                      'candidate link stays openable via its real vault path (R4)')
 
     def test_F08_note_with_personal_source_kind_is_refused(self):
         from services.remote_gate import RemoteGate, RecordingClient, ask_remote

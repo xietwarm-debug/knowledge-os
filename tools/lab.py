@@ -38,6 +38,7 @@ def main(argv=None):
     p = sub.add_parser('revoke'); p.add_argument('note_id'); p.add_argument('--reason', required=True); p.add_argument('--yes', action='store_true')
     p = sub.add_parser('register'); p.add_argument('relative', help='Inbox/<file>.md written natively in Obsidian'); p.add_argument('--privacy', choices=('private', 'synthetic'), default='private')
     p = sub.add_parser('recover')
+    sub.add_parser('relink')
     p = sub.add_parser('validate')
     args = parser.parse_args(argv)
     try:
@@ -81,6 +82,8 @@ def main(argv=None):
             print(json.dumps(vault.register(args.relative, args.privacy), ensure_ascii=False))
         elif args.command == 'recover':
             print(json.dumps(vault.recover(), ensure_ascii=False))
+        elif args.command == 'relink':
+            print(json.dumps(vault.relink(), ensure_ascii=False))
         elif args.command == 'validate':
             # F12: report what was actually checked, not fixed numbers.
             notes = list(vault.candidates().values())
@@ -105,12 +108,17 @@ def main(argv=None):
                               'topics': len(vault.registry['approved_topics']),
                               'community_plugins': len(plugins) if plugins is not None else 'unknown',
                               'inbox_files': inbox_total, 'inbox_unregistered': inbox_unregistered,
+                              'pending_registrations': vault.pending_registrations(),
                               'receipts': {'total': len(receipts), 'applied': sum(r.get('status') == 'applied' for r in receipts),
                                            'pending': sum(r.get('status') == 'pending' for r in receipts),
                                            'stale': sum(r.get('status') == 'stale' for r in receipts),
                                            'corrupt': sum(r.get('status') == 'corrupt' for r in receipts)},
-                              'checked': ['Inbox', 'Notes', 'Sources', 'System/taxonomy.json', 'System/EXPERIMENT.json', 'Receipts'],
-                              'not_checked': ['Bases views (GUI)', 'Backlinks resolution (GUI)']}, ensure_ascii=False))
+                              'unfinished_journals': len(list((path / 'System' / 'journal').glob('*.json')))
+                              if (path / 'System' / 'journal').exists() else 0,
+                              'checked': ['Inbox', 'Notes', 'Sources', 'System/taxonomy.json', 'System/EXPERIMENT.json',
+                                          'Receipts', 'System/journal'],
+                              'not_checked': ['Bases views (GUI)', 'Backlinks resolution (GUI)'],
+                              'meaning': 'structural inventory only; unregistered files are queued, not a working loop'}, ensure_ascii=False))
         return 0
     except (VaultError, OSError, ValueError, KeyError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)

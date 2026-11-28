@@ -1,15 +1,15 @@
 {
   "envelope_version": 2,
-  "proposal_id": "df27fc50-8dfb-50ae-96e7-9802bec29ec7",
-  "content_hash": "71b0c8685ddaf454a9891f31a27c6f422f7beab57380193a2ad634cf5e4d6ea8",
+  "proposal_id": "b5ab695e-d56c-55b2-8ab8-627a00fe79cc",
+  "content_hash": "c50aa70698c97b64aabb9e5e296b61bf19fa68326df7fa68c78dabd01a21665f",
   "note_id": "f9404b55-136d-47af-aa03-da01ad4159fa",
   "input_hash": "b2fb53da36b1a423efd680fde9f961e3a77895198b4503f8bb537fdef1edfe3e",
-  "source_revision": "10f7ab75c4f4eafbe5bf33bdcd9f8790b5867effbf58b764cc8b4d65ab336f14",
+  "source_revision": "d2e0d3e335eb4e2e72f10dab67249e7a50d7e9d3c3711c62563de834484a5f3b",
   "vocab_version": "1.0.0",
   "vocab_digest": "3a8b9240ef4a2f02622a121d2e0f8cf01e100fe27c05027517eb57463fe32b93",
   "privacy": "synthetic",
   "model_id": "local-controlled-rules-v1",
-  "generated_at": "2026-11-28T05:18:39Z",
+  "generated_at": "2026-11-28T07:01:03Z",
   "candidate_revisions": {
     "272b8da7-f6a4-4e96-acb2-869e92df1ade": "dd3eee2f98117c2b7d488dccb89f0ed0d93f0a983286bab504e7c31ef8cd4324"
   },
@@ -36,5 +36,5 @@
   "status": "consumed",
   "remote_status": "not_requested",
   "immutable": true,
-  "receipt_id": "ea01038f-9e36-4aaf-a0a3-02025b2d1b17"
+  "receipt_id": "e95c3e32-460c-4b01-89ff-cfbdc24a1726"
 }

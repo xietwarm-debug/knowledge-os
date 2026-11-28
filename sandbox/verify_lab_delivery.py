@@ -39,9 +39,14 @@ def semantic_checks(vault_root):
         if not set(n['meta']['topics']) <= topic_ids:
             problems.append(f'{nid}: unknown topic')
         for link in n['meta'].get('related', []):
-            target = link.split('|')[0].strip('[]')
-            if target not in ids:
-                problems.append(f'{nid}: link to missing {target[:8]}')
+            # R4: a published link must resolve to a real vault file.
+            try:
+                resolved = v.resolve_link(link)
+            except VaultError as exc:
+                problems.append(f'{nid}: link does not resolve ({exc})')
+                continue
+            if not resolved.exists():
+                problems.append(f'{nid}: link target missing on disk')
     receipts = {}
     revoked_approvals = set()
     for p in (vault_root / 'Receipts').glob('*.json'):

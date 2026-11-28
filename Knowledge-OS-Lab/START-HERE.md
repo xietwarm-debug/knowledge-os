@@ -55,8 +55,11 @@ python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义�
 python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
 python tools/lab.py reopen <UUID>                          # 重开（内容不变则提议 ID 不变）
 python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变；若审批后笔记被改过则拒绝
-python tools/lab.py recover                                 # 逐条重放未应用回执；损坏项隔离、健康项继续
+python tools/lab.py recover                                 # 先重放事务日志，再重放未应用回执；损坏项隔离、健康项继续
+python tools/lab.py relink                                  # 候选改名/移动后，按回执中的目标 ID 重建链接
 ```
+
+没有任何 frontmatter、空文件或模板原样文件不会被当成知识记录，也不会阻断其他笔记；它们进入待注册队列（`validate` 的 `pending_registrations`），用 `register` 出队。
 
 提议 ID 由内容哈希决定：建议、模型输出、词表或候选任一变化都会生成新 ID，旧 ID 批准会被拒绝。
 

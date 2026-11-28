@@ -138,16 +138,29 @@ def merge_remote(proposal, remote_text, allowed_ids, registry):
     missing, extra = required - keys, keys - required
     if missing or extra:
         raise VaultError(f'Remote answer fields mismatch (missing={sorted(missing)}, unknown={sorted(extra)}); local proposal kept.')
-    if actual['type'] not in TYPES or actual['statement_kind'] not in STATEMENTS:
-        raise VaultError('Remote answer has an invalid type or statement_kind; local proposal kept.')
+    # R6: type first, then enum. Set membership on a list/dict raises TypeError,
+    # which must never escape as an unhandled exception.
+    if not isinstance(actual['type'], str):
+        raise VaultError(f'Remote answer "type" must be a string, got {type(actual["type"]).__name__}; local proposal kept.')
+    if not isinstance(actual['statement_kind'], str):
+        raise VaultError(f'Remote answer "statement_kind" must be a string, got '
+                         f'{type(actual["statement_kind"]).__name__}; local proposal kept.')
+    if not isinstance(actual['verification'], str):
+        raise VaultError('Remote answer "verification" must be a string; local proposal kept.')
+    if actual['type'] not in TYPES:
+        raise VaultError(f'Remote answer has an unknown type {actual["type"]!r}; local proposal kept.')
+    if actual['statement_kind'] not in STATEMENTS:
+        raise VaultError('Remote answer has an unknown statement_kind; local proposal kept.')
     if actual['verification'] != 'unverified':
         raise VaultError('Remote answer tried to raise verification; local proposal kept.')
     for field, limit in (('domain_ids', 3), ('approved_topic_ids', 5), ('links', 5)):
         v = actual[field]
         if not isinstance(v, list) or len(v) > limit:
             raise VaultError(f'Remote answer field {field} must be a list of at most {limit}; local proposal kept.')
-    if any(not isinstance(d, str) for d in actual['domain_ids'] + actual['approved_topic_ids']):
-        raise VaultError('Remote answer has non-string ids; local proposal kept.')
+    if any(not isinstance(d, str) for d in actual['domain_ids']):
+        raise VaultError('Remote answer has non-string domain ids; local proposal kept.')
+    if any(not isinstance(t, str) for t in actual['approved_topic_ids']):
+        raise VaultError('Remote answer has non-string topic ids; local proposal kept.')
     links = []
     seen = set()
     for link in actual['links']:

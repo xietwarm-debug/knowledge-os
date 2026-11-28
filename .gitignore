@@ -27,3 +27,6 @@ node_modules/
 dist/
 .DS_Store
 Thumbs.db
+
+# Local backup archives (never commit)
+reports/*.zip

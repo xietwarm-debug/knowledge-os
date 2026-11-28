@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import base64
 import stat
 import tempfile
 from pathlib import Path
@@ -233,7 +234,9 @@ def validate_note(note, registry):
     if 'review_ref' in meta:
         check_uuid(meta['review_ref'])
     for link in meta.get('related', []):
-        if not re.fullmatch(r'\[\[[0-9a-f-]{36}(?:\|[^\]\r\n]+)?\]\]', link):
+        # Accepts a legacy UUID target or a real vault path (R4); existence is
+        # checked by Vault.resolve_link / relink, which have vault access.
+        if not re.fullmatch(r'\[\[[^\[\]\r\n|]+(?:\|[^\]\r\n]*)?\]\]', str(link)):
             raise VaultError('Invalid published link.')
 
 
@@ -341,6 +344,36 @@ def preserve_conflict(path, ours, theirs, pending):
     (folder / f'{stamp}.editor.md').write_bytes(theirs)
     (folder / f'{stamp}.approval.md').write_bytes(pending)
     (folder / f'{stamp}.expected.md').write_bytes(ours)
+
+
+class Journal:
+    """Durable write-ahead record of one note transaction (R1).
+
+    Holds BOTH the original bytes and the intended new bytes, so recovery never
+    has to parse a half-written note to reconstruct it.
+    """
+
+    def __init__(self, vault, receipt_id, note, new_data, action):
+        rel = note['path'].relative_to(vault.root).as_posix()
+        self.data = {'journal_version': 1, 'receipt_id': receipt_id, 'note_id': note['meta']['id'],
+                     'note_relpath': rel, 'action': action,
+                     'original_sha': sha(note['bytes']), 'original_b64': base64.b64encode(note['bytes']).decode('ascii'),
+                     'new_sha': sha(new_data), 'new_b64': base64.b64encode(new_data).decode('ascii'),
+                     'created_at': now()}
+
+    @staticmethod
+    def load(path):
+        obj = json.loads(Path(path).read_text(encoding='utf-8'))
+        if obj.get('journal_version') != 1:
+            raise VaultError('Unsupported journal version.')
+        obj['original'] = base64.b64decode(obj['original_b64'])
+        obj['new'] = base64.b64decode(obj['new_b64'])
+        return obj
+
+
+def write_journal(path, journal):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, (json.dumps(journal.data, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
 
 
 def plain_text(value, limit=160):
@@ -484,8 +517,12 @@ class Vault:
 
         Identity is the UUID inside the file, never the file name, so rename and
         move are transparent. Duplicate IDs and case-only collisions are refused.
+
+        R3: a file that cannot be parsed (no frontmatter, empty, template) is an
+        *unregistered native note*. It is queued for registration and never
+        blocks the registered notes around it.
         """
-        index, seen_lower = {}, {}
+        index, seen_lower, unregistered = {}, {}, []
         for directory in directories:
             folder = self.path(directory)
             if not folder.exists():
@@ -495,14 +532,25 @@ class Vault:
                     continue
                 register_filename(seen_lower, name)
                 path = self.path(f'{directory}/{name}')
-                note = read_note_bytes(self.read_bytes(path), path)
+                try:
+                    note = read_note_bytes(self.read_bytes(path), path)
+                except VaultError:
+                    unregistered.append(f'{directory}/{name}')
+                    continue
                 note_id = note['meta'].get('id')
                 if not isinstance(note_id, str):
-                    continue  # unregistered native note; handled by register()
+                    unregistered.append(f'{directory}/{name}')
+                    continue
                 if note_id in index:
                     raise VaultError(f'Duplicate note ID across files: {index[note_id].name} / {name}.')
                 index[note_id] = path
+        self._unregistered = unregistered
         return index
+
+    def pending_registrations(self):
+        """Files waiting for a UUID, in a stable order (R3)."""
+        self._index_by_id()
+        return list(self._unregistered)
 
     def find(self, note_id):
         check_uuid(note_id)
@@ -711,8 +759,82 @@ class Vault:
         return proposal
 
     def vocab_digest(self):
-        return sha(json.dumps({'domains': self.registry['domains'], 'topics': self.registry['approved_topics']},
+        return self.vocab_digest_of(self.registry)
+
+    @staticmethod
+    def vocab_digest_of(registry):
+        return sha(json.dumps({'domains': registry['domains'], 'topics': registry['approved_topics']},
                               ensure_ascii=False, sort_keys=True).encode('utf-8'))
+
+    def vocab_digests(self):
+        """Digest of BOTH the cached registry and the on-disk vocabulary (R5)."""
+        disk = json.loads(self.safe_read(self.path('System/taxonomy.json')))
+        return {'cached': self.vocab_digest_of(self.registry), 'disk': self.vocab_digest_of(disk)}
+
+    def check_vocab(self, expected_digest):
+        """Same version number is not enough: content must still match (R5)."""
+        digs = self.vocab_digests()
+        if expected_digest != digs['cached'] or expected_digest != digs['disk']:
+            raise VaultError('Vocabulary content changed since the proposal; review it again.')
+
+    def link_for(self, target_id):
+        """Render a wikilink using the target's CURRENT vault path (R4).
+
+        Obsidian resolves links by path/name, not by the in-file id, so we must
+        emit the real path; the UUID identity stays in the receipt.
+        """
+        target = self.find(target_id)
+        rel = target['path'].relative_to(self.root).with_suffix('').as_posix()
+        title = safe_title(target).replace('|', '／').replace(']', '）')
+        return f'[[{rel}|{title}]]'
+
+    def resolve_link(self, link):
+        m = re.fullmatch(r'\[\[([^\[\]\r\n|]+)(?:\|[^\]\r\n]*)?\]\]', str(link))
+        if not m:
+            raise VaultError('Malformed link.')
+        target = m.group(1)
+        try:
+            check_uuid(target)
+            return self.find(target)['path'].resolve()
+        except VaultError:
+            pass
+        direct = self.root / (target + '.md')
+        if direct.exists():
+            return direct.resolve()
+        name = Path(target).name
+        for directory in ('Notes', 'Sources', 'Inbox'):
+            candidate = self.root / directory / (name + '.md')
+            if candidate.exists():
+                return candidate.resolve()
+        raise VaultError('Link target does not resolve to a file in the vault.')
+
+    def relink(self):
+        """Rebuild every published link from its receipt's immutable target ids (R4)."""
+        updated = 0
+        for note_id, path in self._index_by_id().items():
+            note = read_note_bytes(self.read_bytes(path), path)
+            validate_note(note, self.registry)
+            rid = note['meta'].get('review_ref')
+            if not rid:
+                continue
+            receipt_path = self.path(f'Receipts/{rid}.json')
+            if not receipt_path.exists():
+                continue
+            receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+            if receipt.get('action') == 'revoke':
+                continue
+            links = [self.link_for(l['target_id']) for l in receipt.get('decision', {}).get('links', [])]
+            if note['meta'].get('related') != links:
+                meta = dict(note['meta'])
+                meta['related'] = links
+                data = write_document(note, meta)
+                validate_note(read_note_bytes(data, note['path']), self.registry)
+                atomic_write(note['path'], data, note['bytes'])
+                receipt['applied_revision'] = sha(data)
+                receipt['relinked_at'] = now()
+                atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+                updated += 1
+        return {'updated': updated}
 
     def defer(self, note_id, proposal_id):
         """W05 '稍后': keep the proposal, change nothing on the note."""
@@ -791,6 +913,8 @@ class Vault:
             raise VaultError('Stale proposal; original or metadata changed.')
         if proposal.get('vocab_version') != self.registry['vocab_version']:
             raise VaultError('Vocabulary changed; proposal requires review.')
+        # R5: re-check the vocabulary CONTENT, not just its version number.
+        self.check_vocab(proposal.get('vocab_digest'))
         candidates = self.candidates(note_id)
         allowed = proposal.get('candidate_revisions')
         if not isinstance(allowed, dict) or not set(allowed) <= set(candidates):
@@ -827,6 +951,87 @@ class Vault:
         atomic_write(proposal_path, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
         return receipt['receipt_id']
 
+    def journal_dir(self):
+        return self.path('System/journal')
+
+    def apply_transaction(self, receipt, note, new_data, action):
+        """Journal -> write note -> mark receipt -> drop journal (R1/R2).
+
+        Every boundary is recoverable: the journal holds both the original and
+        the intended bytes, so recovery never needs to parse the note.
+        """
+        rid = receipt['receipt_id']
+        journal_path = self.journal_dir() / f'{rid}.json'
+        write_journal(journal_path, Journal(self, rid, note, new_data, action))
+        atomic_write(note['path'], new_data, note['bytes'])
+        receipt['status'] = 'applied'
+        receipt['applied_revision'] = sha(new_data)
+        atomic_write(self.path(f'Receipts/{rid}.json'),
+                     (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        if journal_path.exists():
+            journal_path.unlink()
+        return True
+
+    def recover_journals(self):
+        """Finish or roll back interrupted transactions without parsing the note."""
+        folder = self.journal_dir()
+        report = {'completed': 0, 'reapplied': 0, 'recovered_from_journal': 0, 'quarantined': []}
+        if not folder.exists():
+            return report
+        for path in sorted(folder.glob('*.json')):
+            try:
+                journal = Journal.load(path)
+            except (ValueError, KeyError, OSError) as exc:
+                report['quarantined'].append({'file': path.name, 'reason': f'journal unreadable: {type(exc).__name__}'})
+                continue
+            note_path = self.root / journal['note_relpath']
+            raw = note_path.read_bytes() if note_path.exists() else None
+            receipt_path = self.path(f"Receipts/{journal['receipt_id']}.json")
+            try:
+                if raw is not None and sha(raw) == journal['new_sha']:
+                    # Write completed; only the bookkeeping is missing.
+                    self._mark_receipt_applied(receipt_path, journal)
+                    path.unlink()
+                    report['completed'] += 1
+                elif raw is not None and sha(raw) == journal['original_sha']:
+                    # Write never landed; finish it now.
+                    atomic_write(note_path, journal['new'], journal['original'])
+                    self._mark_receipt_applied(receipt_path, journal)
+                    path.unlink()
+                    report['reapplied'] += 1
+                else:
+                    # Partial or foreign content: restore the original bytes exactly.
+                    if raw is not None:
+                        atomic_write(note_path, journal['original'])
+                    else:
+                        note_path.parent.mkdir(exist_ok=True)
+                        atomic_write(note_path, journal['original'])
+                    self._mark_receipt_stale(receipt_path, 'partial write; original bytes restored')
+                    keep = folder / f"{path.stem}.recovered-{now().replace(':', '')}.json"
+                    path.replace(keep)
+                    report['recovered_from_journal'] += 1
+            except (VaultError, OSError) as exc:
+                report['quarantined'].append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
+        return report
+
+    def _mark_receipt_applied(self, receipt_path, journal):
+        if not receipt_path.exists():
+            return
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+        if receipt.get('status') == 'applied':
+            return
+        receipt['status'] = 'applied'
+        receipt['applied_revision'] = journal['new_sha']
+        atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+
+    def _mark_receipt_stale(self, receipt_path, reason):
+        if not receipt_path.exists():
+            return
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+        receipt['status'] = 'stale'
+        receipt['stale_reason'] = reason
+        atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+
     def apply_receipt(self, receipt_id, expected_status=None):
         check_uuid(receipt_id)
         receipt = json.loads(self.path(f'Receipts/{receipt_id}.json').read_text(encoding='utf-8'))
@@ -862,11 +1067,7 @@ class Vault:
             meta.pop('review_ref', None)
             data = write_document(note, meta)
             validate_note(read_note_bytes(data, note['path']), self.registry)
-            atomic_write(note['path'], data, note['bytes'])
-            receipt['status'] = 'applied'
-            receipt['applied_revision'] = sha(data)
-            atomic_write(self.path(f'Receipts/{receipt_id}.json'), (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-            return True
+            return self.apply_transaction(receipt, note, data, 'revoke')
         if note['meta'].get('review_ref'):
             raise VaultError('A newer or different approval already exists; refusing to overwrite it.')
         proposal = receipt.get('proposal_snapshot')
@@ -879,6 +1080,8 @@ class Vault:
         if sha(note['bytes']) != receipt['source_revision']:
             raise VaultError('Source changed; receipt not applied.')
         allowed = proposal.get('candidate_revisions', {})
+        # R5: applied recovery must also see the current vocabulary content.
+        self.check_vocab(proposal.get('vocab_digest'))
         validate_response(proposal.get('response'), allowed, self.registry)
         for target, revision in allowed.items():
             if target not in {item['meta']['id'] for item in self.candidates(receipt['note_id']).values()}:
@@ -887,14 +1090,11 @@ class Vault:
                 raise VaultError('Candidate changed; receipt not applied.')
         meta.update({'type': decision['type'], 'statement_kind': decision['statement_kind'],
                      'domains': decision['domains'], 'topics': decision['topics'], 'ai_status': 'approved',
-                     'review_ref': receipt_id, 'related': [f'[[{link["target_id"]}|{safe_title(self.find(link["target_id"]))}]]' for link in decision['links']]})
+                     'review_ref': receipt_id,
+                     'related': [self.link_for(link['target_id']) for link in decision['links']]})
         data = write_document(note, meta)
         validate_note(read_note_bytes(data, note['path']), self.registry)
-        atomic_write(note['path'], data, note['bytes'])
-        receipt['status'] = 'applied'
-        receipt['applied_revision'] = sha(data)
-        atomic_write(self.path(f'Receipts/{receipt_id}.json'), (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-        return True
+        return self.apply_transaction(receipt, note, data, 'approve')
 
     def review_markdown(self, note_id):
         proposal = self.read_json(self.path(f'Reviews/{note_id}.json'))
@@ -908,11 +1108,10 @@ class Vault:
             lines.append('无。无候选或语境不适用是合法结果。')
         for index, link in enumerate(response['links']):
             # target_id is validated as a UUID before it can reach here, so the
-            # wikilink target is ours; only the alias/reason are model-controlled
-            # and are rendered as plain text (F07). Link stays openable (W05).
+            # wikilink target is ours; the alias comes from the target note (F07).
+            # The link uses the target's CURRENT vault path so it resolves (R4).
             check_uuid(link['target_id'])
-            title = plain_text(safe_title(self.find(link['target_id'])), 80).replace('|', '／').replace(']]', '）')
-            lines += [f'### {index + 1}. [[{link["target_id"]}|{title}]]',
+            lines += [f'### {index + 1}. {self.link_for(link["target_id"])}',
                       f'- 关系：{plain_text(link["relation"], 24)}', f'- 理由：{plain_text(link["reason"], 160)}']
         pid = plain_text(proposal['proposal_id'], 36)
         lines += ['', '## 人工操作', '',
@@ -927,11 +1126,19 @@ class Vault:
 
     def _recover(self):
         """Replay pending events one by one. A corrupt, missing or inconsistent
-        event is isolated and reported; it never blocks the healthy ones (F09)."""
-        applied, orphaned, stale, quarantined = 0, 0, 0, []
+        event is isolated and reported; it never blocks the healthy ones (F09).
+
+        R1/R2: interrupted note transactions are resolved FIRST from the write-ahead
+        journal, so recovery never depends on a half-written note being parseable.
+        """
+        journals = self.recover_journals()
+        applied, orphaned, stale, quarantined = 0, 0, 0, list(journals['quarantined'])
         folder = self.path('Receipts')
         if not folder.exists():
-            return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0, 'quarantined': []}
+            return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0,
+                    'quarantined': quarantined, 'journals_completed': journals['completed'],
+                    'journals_reapplied': journals['reapplied'],
+                    'recovered_from_journal': journals['recovered_from_journal']}
         for path in sorted(folder.glob('*.json')):
             try:
                 receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -960,7 +1167,10 @@ class Vault:
                         stale += 1
             except (VaultError, ValueError, OSError) as exc:
                 quarantined.append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
-        return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale, 'quarantined': quarantined}
+        return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale,
+                'quarantined': quarantined, 'journals_completed': journals['completed'],
+                'journals_reapplied': journals['reapplied'],
+                'recovered_from_journal': journals['recovered_from_journal']}
 
 
 def verify_proposal_identity(proposal):
