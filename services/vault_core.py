@@ -771,11 +771,11 @@ class Vault:
                     scores[note_id] = max(scores.get(note_id, 0), sum(len(x) for x in matched))
         return [note_id for note_id, _ in sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))[:5]]
 
-    def propose(self, note_id, remote=None):
+    def propose(self, note_id, remote=None, allow_private=False):
         with self.locked():
-            return self._propose(note_id, remote)
+            return self._propose(note_id, remote, allow_private=allow_private)
 
-    def _propose(self, note_id, remote=None):
+    def _propose(self, note_id, remote=None, allow_private=False):
         note = self.find(note_id)
         if note['meta'].get('review_ref'):
             return {'proposal_id': None, 'note_id': note_id, 'status': 'already_published',
@@ -810,7 +810,8 @@ class Vault:
             # Remote is a second stage: it can only narrow what local rules found.
             from services.remote_gate import RemoteGate, ask_remote, merge_remote
             client, model = remote
-            payload, sent_ids = RemoteGate(self).build(note, candidates, recalled)
+            payload, sent_ids = RemoteGate(self).build(note, candidates, recalled,
+                                                       allow_private=allow_private)
             try:
                 answer = ask_remote(client, model, payload)
             except Exception as exc:  # gateway errors are safe strings; keep local proposal
@@ -1029,6 +1030,52 @@ class Vault:
         if conflicts:
             raise VaultError('The note was changed after approval in: ' + ', '.join(sorted(conflicts))
                              + '. Revoke would reset later edits; handle the conflict explicitly.')
+
+    def reject(self, note_id, reason, proposal_id=None):
+        """Reject the whole suggestion: publish NOTHING, keep the note pending.
+
+        This is deliberately not `approve(reject_reason=...)`: that path still
+        publishes the classification and only drops the links. A full rejection
+        must leave the note exactly as the human wrote it, with an auditable
+        receipt recording why.
+        """
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 160:
+            raise VaultError('Rejection requires a reason of 1-160 characters.')
+        with self.locked():
+            proposal_path = self.path(f'Reviews/{note_id}.json')
+            if not proposal_path.exists():
+                raise VaultError('No proposal to reject.')
+            proposal = json.loads(proposal_path.read_text(encoding='utf-8'))
+            if proposal_id is not None and proposal.get('proposal_id') != proposal_id:
+                raise VaultError('The proposal changed since it was read; review it again before rejecting.')
+            verify_proposal_identity(proposal)
+            note = self.find(note_id)
+            if (proposal.get('note_id') != note_id or proposal.get('status') != 'pending'
+                    or proposal.get('input_hash') != sha(note['body'])
+                    or proposal.get('source_revision') != sha(note['bytes'])):
+                raise VaultError('Stale proposal; original or metadata changed.')
+            receipt = {'receipt_version': 2, 'receipt_id': str(uuid.uuid4()), 'note_id': note_id,
+                       'proposal_id': proposal['proposal_id'], 'approved_at': now(),
+                       'action': 'reject', 'source_revision': proposal['source_revision'],
+                       'proposal_snapshot': proposal, 'status': 'applied',
+                       'applied_revision': sha(note['bytes']),
+                       'previous_state': {k: note['meta'].get(
+                           k, [] if k in ('domains', 'topics', 'related') else None)
+                           for k in APPROVAL_FIELDS - {'review_ref'}},
+                       'decision': {'type': proposal['response']['type'],
+                                    'statement_kind': proposal['response']['statement_kind'],
+                                    'domains': [], 'topics': [], 'verification': 'unverified',
+                                    'links': [], 'reject_reason': reason}}
+            receipt_path = self.path(f'Receipts/{receipt["receipt_id"]}.json')
+            receipt_path.parent.mkdir(exist_ok=True)
+            atomic_write(receipt_path,
+                         (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            proposal['status'] = 'rejected'
+            proposal['receipt_id'] = receipt['receipt_id']
+            proposal['reject_reason'] = reason
+            atomic_write(proposal_path,
+                         (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            return receipt['receipt_id']
 
     def revoke(self, note_id, reason):
         """W05 '撤销': append a new pending event; apply it through the same
@@ -1306,11 +1353,16 @@ class Vault:
                 'expected_was_superseded': superseded,
                 'attempts': marker.get('attempts', 1)}
 
-    def resolve_conflict(self, journal_id, choice):
+    def resolve_conflict(self, journal_id, choice, expected_sha=None):
         """Explicit, human-chosen repair of a conflict bundle (D01/D02).
 
         There is no heuristic here: the caller names the version to restore, the
         write is bound to the bytes just read, and a newer edit aborts it.
+
+        `expected_sha` is the digest of the version the human actually looked at
+        (P0-5). Without it, or if it no longer matches the recorded current
+        version, the repair is refused so a decision can never be applied to
+        content nobody reviewed.
         """
         check_uuid(journal_id)
         entry = self.conflict_root() / journal_id
@@ -1325,6 +1377,12 @@ class Vault:
         allowed = {'original': 'original', 'intended': 'intended', 'current': 'current'}
         if choice not in allowed:
             raise VaultError(f'Choice must be one of {sorted(allowed)}.')
+        # P0-5: the decision must name the version the human actually reviewed.
+        if not expected_sha:
+            raise VaultError('冲突裁决必须带上一份你亲自看过的版本摘要（expected_sha）。')
+        if expected_sha != meta.get('current_sha'):
+            raise VaultError('你看到的版本已经变了；请重新阅读当前内容再裁决，'
+                             '不能把旧判断用到新内容上。')
         role = allowed[choice]
         matches = [o for o in meta.get('observations') or [] if o['role'] == role]
         if not matches:

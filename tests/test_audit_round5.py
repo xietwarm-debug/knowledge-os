@@ -39,6 +39,11 @@ class Round5Base(unittest.TestCase):
         shutil.copytree(ROOT / 'vault-lab-template', self.path)
         self.vault = Vault(self.path)
 
+    def bundle_sha(self, journal_id):
+        """Digest of the version currently recorded for this conflict (P0-5)."""
+        meta = self.vault.conflict_root() / journal_id / 'meta.json'
+        return json.loads(meta.read_text(encoding='utf-8'))['current_sha']
+
     def tearDown(self):
         self.temp.cleanup()
 
@@ -198,7 +203,7 @@ class E01SingleRunFaultTests(Round5Base):
         with patch.object(c, 'atomic_write', racing):
             with self.fault_on_version_write('partial', sha(latest)):
                 with self.assertRaises(VaultError):
-                    self.vault.resolve_conflict(journal['journal_id'], 'original')
+                    self.vault.resolve_conflict(journal['journal_id'], 'original', expected_sha=self.bundle_sha(journal['journal_id']))
         # The manifest must never advertise a copy that failed its integrity check.
         self.assertEqual(self.damaged_roles(entry), [], 'latest: no damaged copy may be declared')
         self.assertEqual(note['path'].read_bytes(), latest, 'the newest bytes stay on disk')
@@ -302,14 +307,14 @@ class E01StabilityTests(Round5Base):
         note['path'].write_bytes(b'user version before explicit repair')
         self.vault.recover()
         entry = self.entry_for(journal)
-        record = self.vault.resolve_conflict(journal['journal_id'], 'original')
+        record = self.vault.resolve_conflict(journal['journal_id'], 'original', expected_sha=self.bundle_sha(journal['journal_id']))
         self.assertEqual(record['restored_sha'], journal['original_sha'])
         self.assertEqual(note['path'].read_bytes(), journal['original'])
         self.assertEqual(self.damaged_roles(entry), [])
         intended = entry / last_file_for(self.observations(entry), 'intended')
         intended.write_bytes(b'tampered')
         with self.assertRaises(VaultError):
-            self.vault.resolve_conflict(journal['journal_id'], 'intended')
+            self.vault.resolve_conflict(journal['journal_id'], 'intended', expected_sha=self.bundle_sha(journal['journal_id']))
 
     def test_D01_unknown_version_still_preserved_not_overwritten(self):
         nid, note, journal = self.pending_journal()

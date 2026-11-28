@@ -65,22 +65,43 @@ class EvalSuiteTests(unittest.TestCase):
         metrics = eval_suite.classification_metrics(self.rows)
         for key in ('type_accuracy', 'statement_kind_accuracy', 'domain_exact_rate',
                     'domain_micro_f1', 'domain_macro_f1', 'abstain_rate',
-                    'processing_errors', 'error_rate'):
+                    'blocked_by_gate', 'crashes', 'scored', 'denominator'):
             self.assertIn(key, metrics)
         for key in metrics:
             self.assertNotIn('link', key.lower())
             self.assertNotIn('recall', key.lower())
             self.assertNotIn('safety', key.lower())
 
-        # An error row must lower the accuracy denominators, not vanish.
-        broken = list(self.rows) + [{'code': 'X01', 'group': 'X', 'error': 'boom',
-                                     'domain_ok': False, 'pred_domains': [], 'acceptable': [['D01']],
-                                     'exp_targets': [], 'pred_targets': []}]
+    def test_crashes_lower_the_score_and_lower_the_f1(self):
+        """A classifier that throws must not keep its score (P1-AI-6)."""
+        metrics = eval_suite.classification_metrics(self.rows)
+        broken = list(self.rows) + [{
+            'code': 'X01', 'group': 'X', 'error': 'boom', 'blocked_by_gate': False,
+            'domain_ok': False, 'pred_domains': [], 'acceptable': [['D01']],
+            'exp_targets': [], 'pred_targets': []}]
         with_error = eval_suite.classification_metrics(broken)
-        self.assertEqual(with_error['processing_errors'], metrics['processing_errors'] + 1)
+        self.assertEqual(with_error['crashes'], metrics['crashes'] + 1)
+        self.assertEqual(with_error['scored'], metrics['scored'] + 1,
+                         'a crash stays in the denominator and scores as a miss')
+        self.assertLess(with_error['domain_micro_f1'], metrics['domain_micro_f1'],
+                        'a crash must pull F1 down, not be skipped')
         self.assertLess(with_error['type_accuracy'], metrics['type_accuracy'])
-        self.assertGreater(with_error['error_rate'], metrics['error_rate'])
         self.assertTrue(with_error['error_samples'])
+
+    def test_gate_blocked_cases_are_reported_not_silently_dropped(self):
+        """A privacy refusal is a safety success; it must be visible and excluded."""
+        rows = list(self.rows) + [{
+            'code': 'X02', 'group': 'X', 'error': 'Privacy gate: path-like fragment',
+            'blocked_by_gate': True, 'domain_ok': False, 'pred_domains': [],
+            'acceptable': [['D01']], 'exp_targets': [], 'pred_targets': []}]
+        metrics = eval_suite.classification_metrics(rows)
+        base = eval_suite.classification_metrics(self.rows)
+        self.assertEqual(metrics['blocked_by_gate'], 1)
+        self.assertIn('X02', metrics['blocked_codes'])
+        self.assertEqual(metrics['crashes'], 0, 'a gate refusal is not a crash')
+        self.assertEqual(metrics['scored'], base['scored'],
+                         'blocked cases leave the denominator')
+        self.assertIn('blocked_by_gate', metrics['denominator'])
 
     def test_hit_at_5_and_recall_at_5_are_distinct(self):
         recall = eval_suite.recall_metrics(self.rows)

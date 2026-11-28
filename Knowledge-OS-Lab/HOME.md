@@ -33,7 +33,22 @@ privacy: synthetic
 
 ## 知识地图
 
-按领域浏览：[D01 数学与基础科学](Bases/D01.base) · [D02 信息与计算技术](Bases/D02.base) · [D03 生命与健康](Bases/D03.base) · [D04 工程与制造](Bases/D04.base) · [D05 资源与环境](Bases/D05.base) · [D06 社会与生活](Bases/D06.base) · [D07 经济与商业](Bases/D07.base) · [D08 制度与治理](Bases/D08.base) · [D09 教育与社会流动](Bases/D09.base) · [D10 认知与心理](Bases/D10.base) · [D11 人文与伦理](Bases/D11.base) · [D12 文化与媒介](Bases/D12.base)
+按领域浏览：
+
+| 领域 | 名称 | 视图 |
+|---|---|---|
+| D01 | 数学与基础科学 | [打开](Bases/D01.base) |
+| D02 | 信息与计算技术 | [打开](Bases/D02.base) |
+| D03 | 生命科学与医疗健康 | [打开](Bases/D03.base) |
+| D04 | 工程、制造与基础设施 | [打开](Bases/D04.base) |
+| D05 | 能源、资源与生态环境 | [打开](Bases/D05.base) |
+| D06 | 农业与食品 | [打开](Bases/D06.base) |
+| D07 | 经济、金融与商业 | [打开](Bases/D07.base) |
+| D08 | 政治、法律与国际关系 | [打开](Bases/D08.base) |
+| D09 | 社会、人口与教育 | [打开](Bases/D09.base) |
+| D10 | 心理、行为与认知 | [打开](Bases/D10.base) |
+| D11 | 历史、哲学与宗教 | [打开](Bases/D11.base) |
+| D12 | 文化、艺术与传播 | [打开](Bases/D12.base) |
 
 其它视图：[灵感宇宙](Bases/灵感宇宙.base) · [审核队列](Bases/审核队列.base) · [世界地图](Bases/世界地图.base) · [学习中心](Bases/学习中心.base) · [研究院](Bases/研究院.base) · [数字图书馆](Bases/数字图书馆.base) · [第二大脑](Bases/第二大脑.base)
 

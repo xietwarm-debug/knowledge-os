@@ -10,5 +10,12 @@
     "deepseek-flash": null,
     "kimi": null,
     "hy": null
+  },
+  "local_model": {
+    "base_url": "http://127.0.0.1:11434",
+    "model": "qwen2.5:7b",
+    "flavor": "ollama",
+    "trusts_private": false,
+    "_comment": "trusts_private=true 表示你明确信任这台机器上的这个模型可以处理私人笔记。localhost 本身不构成信任；非回环地址必须另配 key。"
   }
 }

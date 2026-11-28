@@ -61,8 +61,19 @@ class RemoteGate:
         # alone is not proof; source_kind must also be synthetic.
         return meta.get('privacy') == 'synthetic' and meta.get('source_kind') == 'synthetic'
 
-    def build(self, note, candidates, recalled_ids):
-        if not self._provenance_ok(note['meta']):
+    def build(self, note, candidates, recalled_ids, allow_private=False):
+        """Build the outbound payload.
+
+        `allow_private` is the local-inference trust boundary (Phase 1.1.1): a
+        private note may only be processed when the operator has explicitly
+        authorised *that* local model (config `trusts_private: true`) and the
+        endpoint is on this machine. Being on localhost is never sufficient by
+        itself, and no remote endpoint may ever set this flag.
+        """
+        if allow_private:
+            if note['meta'].get('privacy') != 'private' or note['meta'].get('source_kind') != 'personal':
+                raise VaultError('Private-processing was requested for a note that is not private.')
+        elif not self._provenance_ok(note['meta']):
             raise VaultError('Privacy gate: note is not synthetic by privacy and source_kind; nothing sent.')
         raw = note['body'].decode('utf-8')
         if len(raw) > MAX_RAW_CHARS:

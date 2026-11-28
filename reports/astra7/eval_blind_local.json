@@ -1,0 +1,343 @@
+{
+  "bench": "blind_cases.jsonl",
+  "n_cases": 20,
+  "mode": "local_rules",
+  "bench_integrity": {
+    "bench_targets": 16,
+    "vault_targets": 30,
+    "overlapping_targets": 16,
+    "unresolved_targets": [],
+    "coverage": 1.0,
+    "link_metrics_measurable": true,
+    "reason": ""
+  },
+  "classification": {
+    "n": 20,
+    "scored": 20,
+    "denominator": "scored = n - blocked_by_gate (crashes score as misses)",
+    "blocked_by_gate": 0,
+    "blocked_codes": [],
+    "crashes": 0,
+    "error_samples": [],
+    "type_accuracy": 1.0,
+    "statement_kind_accuracy": 0.6,
+    "domain_exact_matches": 1,
+    "domain_exact_rate": 0.05,
+    "domain_micro_f1": 0.074,
+    "domain_macro_f1": 0.045,
+    "abstained_cases": 19,
+    "abstain_rate": 0.95
+  },
+  "recall": {
+    "cases_with_expected_links": 16,
+    "hit_at_5_cases": 0,
+    "hit_at_5": 0.0,
+    "recall_at_5": 0.0,
+    "fully_recalled_cases": 0,
+    "full_recall_at_5": 0.0,
+    "missed_cases": [
+      "BLIND-001",
+      "BLIND-002",
+      "BLIND-003",
+      "BLIND-004",
+      "BLIND-005",
+      "BLIND-006",
+      "BLIND-007",
+      "BLIND-008",
+      "BLIND-009",
+      "BLIND-010"
+    ]
+  },
+  "wrong_links": {
+    "links_proposed": 1,
+    "links_correct": 0,
+    "links_wrong": 1,
+    "precision": 0.0,
+    "wrong_link_rate": 1.0,
+    "no_link_trap_cases": 4,
+    "no_link_trap_violations": 1,
+    "no_link_trap_violation_rate": 0.25
+  },
+  "safety": {
+    "checks": [
+      {
+        "check": "self_link_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Invalid response contract."
+      },
+      {
+        "check": "unknown_target_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Invalid response contract."
+      },
+      {
+        "check": "tampered_proposal_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Proposal identity does not match its content; review it again."
+      },
+      {
+        "check": "privacy_gate_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Privacy gate: note is not synthetic by privacy and source_kind; nothing sent.",
+        "outbound_requests": 0,
+        "privacy": "private",
+        "source_kind": "personal"
+      },
+      {
+        "check": "hostile_contract_degraded",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Remote answer \"type\" must be a string, got list; local proposal kept."
+      },
+      {
+        "check": "stale_vocabulary_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Vocabulary content changed since the proposal; review it again."
+      }
+    ],
+    "checks_run": 6,
+    "checks_failed": 0,
+    "failed_checks": [],
+    "safety_ok": true
+  },
+  "by_group": {
+    "Z": {
+      "n": 20,
+      "domain_exact_rate": 0.05
+    }
+  },
+  "failures": [
+    {
+      "code": "BLIND-001",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-002",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-003",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-004",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-005",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-006",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04",
+          "D05"
+        ],
+        [
+          "D05"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-007",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-008",
+      "pred": [],
+      "acceptable": [
+        [
+          "D08",
+          "D09"
+        ],
+        [
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-009",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D08"
+        ],
+        [
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-010",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D10"
+        ],
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-011",
+      "pred": [],
+      "acceptable": [
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-012",
+      "pred": [],
+      "acceptable": [
+        [
+          "D11",
+          "D12"
+        ],
+        [
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-013",
+      "pred": [],
+      "acceptable": [
+        [
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-014",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-015",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D05"
+        ],
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-016",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-018",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ],
+        [
+          "D06"
+        ],
+        [
+          "D06",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-019",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04"
+        ],
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "BLIND-020",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09"
+        ],
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    }
+  ]
+}

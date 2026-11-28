@@ -28,6 +28,11 @@ class Round6Base(unittest.TestCase):
         shutil.copytree(ROOT / 'vault-lab-template', self.path)
         self.vault = Vault(self.path)
 
+    def bundle_sha(self, journal_id):
+        """Digest of the version currently recorded for this conflict (P0-5)."""
+        meta = self.vault.conflict_root() / journal_id / 'meta.json'
+        return json.loads(meta.read_text(encoding='utf-8'))['current_sha']
+
     def tearDown(self):
         self.temp.cleanup()
 
@@ -105,7 +110,7 @@ class Round6Base(unittest.TestCase):
         """Race a repair so the newest version must be preserved; return the error."""
         with self.racing_editor(note['path'], latest):
             try:
-                self.vault.resolve_conflict(journal['journal_id'], 'original')
+                self.vault.resolve_conflict(journal['journal_id'], 'original', expected_sha=self.bundle_sha(journal['journal_id']))
                 return None
             except VaultError as exc:
                 return str(exc)
@@ -150,7 +155,7 @@ class E01RLatestRetryTests(Round6Base):
         self.assertEqual(note['path'].read_bytes(), latest, 'the note is never auto-overwritten')
 
         # 5. The explicit repair is unblocked now that the binding is current.
-        record = self.vault.resolve_conflict(journal['journal_id'], 'original')
+        record = self.vault.resolve_conflict(journal['journal_id'], 'original', expected_sha=self.bundle_sha(journal['journal_id']))
         self.assertEqual(record['restored_sha'], journal['original_sha'])
         self.assertEqual(note['path'].read_bytes(), journal['original'])
 

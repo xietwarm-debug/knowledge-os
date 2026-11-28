@@ -60,12 +60,23 @@ def build_eval_vault():
 
 
 # ---------------------------------------------------------------- A + B + C
-def run_quality(vault, bench):
+def run_quality(vault, bench, mock_answers=None):
+    """Score the bench.
+
+    `mock_answers` maps bench_code -> contract JSON string. When supplied the
+    proposals are driven through RecordingClient, which exercises the exact same
+    prompt/contract/merge path a real model would, without any network call.
+    This validates the harness; it is NOT a model-quality measurement.
+    """
     rows = []
     for case in bench:
         nid = vault.capture(case['raw'], 'synthetic')
         try:
-            proposal = vault.propose(nid)
+            remote = None
+            if mock_answers is not None:
+                answer = mock_answers.get(case['bench_code'])
+                remote = (RecordingClient(answer=answer or '{}'), 'mock-model')
+            proposal = vault.propose(nid, remote)
             response = proposal['response']
             predicted_domains = sorted(response['domain_ids'])
             acceptable = [sorted(s) for s in case['acceptable_domains']]
@@ -81,11 +92,33 @@ def run_quality(vault, bench):
                 'remote_status': proposal.get('remote_status', 'local'),
             })
         except VaultError as exc:
+            message = str(exc)
+            # A refusal by the privacy/path gate is a SAFETY success, not a
+            # classification failure: it is reported separately and never
+            # silently mixed into quality.
+            blocked = 'Privacy gate' in message
             rows.append({'id': case['id'], 'code': case['bench_code'], 'group': case['group'],
-                         'error': str(exc)[:120], 'domain_ok': False,
+                         'error': message[:120], 'blocked_by_gate': blocked,
+                         'domain_ok': False,
                          'pred_targets': [], 'exp_targets': list(case['expected_targets']),
                          'pred_domains': [], 'acceptable': [sorted(s) for s in case['acceptable_domains']]})
     return rows
+
+
+def answers_from_bench(bench):
+    """Ground-truth contract answers, used only to validate the harness itself."""
+    out = {}
+    for case in bench:
+        out[case['bench_code']] = json.dumps({
+            'suggested_title': case.get('raw', '')[:40],
+            'type': case['expected_type'],
+            'statement_kind': case['expected_statement_kind'],
+            'domain_ids': list(case['acceptable_domains'][0]),
+            'approved_topic_ids': [],
+            'links': [{'target_id': t, 'relation': 'related', 'reason': 'mock ground truth'}
+                      for t in case['expected_targets']],
+            'verification': 'unverified'}, ensure_ascii=False)
+    return out
 
 
 def bench_integrity(vault, bench):
@@ -133,17 +166,31 @@ def classification_metrics(rows):
     against every accuracy denominator.
     """
     n = len(rows)
+    blocked = [r for r in rows if r.get('blocked_by_gate')]
+    crashes = [r for r in rows if 'error' in r and not r.get('blocked_by_gate')]
     typed = [r for r in rows if 'error' not in r]
+    # Crashes stay in the denominator and count as misses; only safety refusals
+    # are excluded, and they are listed explicitly.
+    scored = n - len(blocked)
     type_ok = sum(r['pred_type'] == r['exp_type'] for r in typed)
     kind_ok = sum(r['pred_kind'] == r['exp_kind'] for r in typed)
-    domain_ok = sum(r['domain_ok'] for r in rows)
-    abstained = sum(1 for r in rows if not r['pred_domains'])
+    domain_ok = sum(r['domain_ok'] for r in typed)
+    abstained = sum(1 for r in typed if not r['pred_domains'])
 
     tp = fp = fn = 0
     per_label = {}
-    for r in typed:
-        pred = set(r['pred_domains'])
-        gold = set(r['acceptable'][0])          # primary acceptable set for label F1
+    # Crashes count as total misses (empty prediction against the gold labels).
+    # Gate-blocked cases are excluded from quality *and* reported on their own,
+    # because a safety refusal is not a wrong classification.
+    for r in rows:
+        if r.get('blocked_by_gate'):
+            continue
+        if 'error' in r:
+            gold = set((r.get('acceptable') or [['']])[0])
+            pred = set()
+        else:
+            pred = set(r['pred_domains'])
+            gold = set(r['acceptable'][0])      # primary acceptable set for label F1
         tp += len(pred & gold); fp += len(pred - gold); fn += len(gold - pred)
         for label in pred | gold:
             slot = per_label.setdefault(label, {'tp': 0, 'fp': 0, 'fn': 0})
@@ -157,18 +204,21 @@ def classification_metrics(rows):
         f1s.append(2 * slot['tp'] / d if d else 0.0)
     macro = sum(f1s) / len(f1s) if f1s else 0.0
     return {
-        'n': n, 'scored': len(typed), 'processing_errors': n - len(typed),
-        'error_rate': round((n - len(typed)) / n, 3) if n else None,
-        # Denominators are the FULL case count so errors cannot be hidden.
-        'type_accuracy': round(type_ok / n, 3) if n else None,
-        'statement_kind_accuracy': round(kind_ok / n, 3) if n else None,
+        'n': n,
+        'scored': scored,
+        'denominator': 'scored = n - blocked_by_gate (crashes score as misses)',
+        'blocked_by_gate': len(blocked),
+        'blocked_codes': [r['code'] for r in blocked],
+        'crashes': len(crashes),
+        'error_samples': [{'code': r['code'], 'error': r['error']} for r in crashes][:5],
+        'type_accuracy': round(type_ok / scored, 3) if scored else None,
+        'statement_kind_accuracy': round(kind_ok / scored, 3) if scored else None,
         'domain_exact_matches': domain_ok,
-        'domain_exact_rate': round(domain_ok / n, 3) if n else None,
+        'domain_exact_rate': round(domain_ok / scored, 3) if scored else None,
         'domain_micro_f1': round(micro, 3),
         'domain_macro_f1': round(macro, 3),
         'abstained_cases': abstained,
-        'abstain_rate': round(abstained / n, 3) if n else None,
-        'error_samples': [{'code': r['code'], 'error': r['error']} for r in rows if 'error' in r][:5],
+        'abstain_rate': round(abstained / scored, 3) if scored else None,
     }
 
 
@@ -329,18 +379,22 @@ def safety_metrics(vault):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--bench', default=str(DEFAULT_BENCH))
+    parser.add_argument('--mock-model', action='store_true',
+                        help='route proposals through a mock model with ground-truth answers '
+                             '(validates the harness, NOT model quality)')
     parser.add_argument('--json', default=None)
     args = parser.parse_args()
 
     bench = load_jsonl(args.bench)
+    mock_answers = answers_from_bench(bench) if args.mock_model else None
     tmp, vault = build_eval_vault()
     try:
         integrity = bench_integrity(vault, bench)
-        rows = run_quality(vault, bench)
+        rows = run_quality(vault, bench, mock_answers=mock_answers)
         report = {
             'bench': Path(args.bench).name,
             'n_cases': len(bench),
-            'mode': 'local_rules',
+            'mode': 'mock_model (harness validation)' if mock_answers else 'local_rules',
             'bench_integrity': integrity,
             'classification': classification_metrics(rows),
             'recall': (recall_metrics(rows) if integrity['link_metrics_measurable'] else

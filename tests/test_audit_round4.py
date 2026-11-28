@@ -29,6 +29,11 @@ class Round4Base(unittest.TestCase):
         shutil.copytree(ROOT / 'vault-lab-template', self.path)
         self.vault = Vault(self.path)
 
+    def bundle_sha(self, journal_id):
+        """Digest of the version currently recorded for this conflict (P0-5)."""
+        meta = self.vault.conflict_root() / journal_id / 'meta.json'
+        return json.loads(meta.read_text(encoding='utf-8'))['current_sha']
+
     def tearDown(self):
         self.temp.cleanup()
 
@@ -153,7 +158,7 @@ class D02RecoveryWriteBindingTests(Round4Base):
             return real(path, data, expected)
         with patch.object(c, 'atomic_write', racing):
             with self.assertRaises(VaultError):
-                self.vault.resolve_conflict(journal['journal_id'], 'original')
+                self.vault.resolve_conflict(journal['journal_id'], 'original', expected_sha=self.bundle_sha(journal['journal_id']))
         self.assertEqual(note['path'].read_bytes(), newer, 'the newest edit must survive')
         self.assertIn(sha(newer), self.stored_versions(journal['journal_id']),
                       'the newest edit must also be preserved')
@@ -177,7 +182,7 @@ class D02RecoveryWriteBindingTests(Round4Base):
         nid, note, journal, jpath = self.journal_pending()
         note['path'].write_bytes(b'user version to be replaced deliberately')
         self.vault.recover()
-        self.vault.resolve_conflict(journal['journal_id'], 'original')
+        self.vault.resolve_conflict(journal['journal_id'], 'original', expected_sha=self.bundle_sha(journal['journal_id']))
         self.assertEqual(note['path'].read_bytes(), journal['original'])
         self.assertEqual(sha(note['path'].read_bytes()), journal['original_sha'])
 

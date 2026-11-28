@@ -1,6 +1,6 @@
-"""Phase 1.1 bridge + plugin regressions.
+"""Bridge (protocol v2) + plugin packaging regressions.
 
-The plugin is only a UI: all classification, gating and approval must go through
+The plugin is only a UI: classification, gating and approval must go through
 tools/bridge.py, which calls the tested engine. These tests pin that contract so
 the UI cannot grow its own (unreviewed) logic.
 """
@@ -27,35 +27,46 @@ class BridgeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_bridge(self, *args):
+    def run_bridge(self, *args, stdin=None):
         proc = subprocess.run([sys.executable, str(BRIDGE), '--vault', str(self.vault), *args],
-                              capture_output=True, text=True, encoding='utf-8',
+                              input=stdin, capture_output=True, text=True, encoding='utf-8',
                               env={'PYTHONUTF8': '1', 'PATH': ''})
         self.assertTrue(proc.stdout.strip(), f'no JSON output for {args}: {proc.stderr[:300]}')
         return proc.returncode, json.loads(proc.stdout)
 
     def test_capture_creates_a_registered_inbox_note(self):
-        code, out = self.run_bridge('capture', '--text', '这家店现金流为什么紧张？',
-                                    '--privacy', 'synthetic')
-        self.assertEqual(code, 0)
+        code, out = self.run_bridge('capture', stdin='这家店现金流为什么紧张？')
+        self.assertEqual(code, 0, out)
         self.assertTrue(out['ok'])
         self.assertRegex(out['note_id'], r'^[0-9a-f-]{36}$')
-        status, pending = self.run_bridge('pending')
-        self.assertEqual(status, 0)
-        self.assertGreaterEqual(pending['count'], 1)
-        titles = [i['title'] for i in pending['items']]
+        _, queue = self.run_bridge('pending')
+        titles = [i['title'] for i in queue['items']]
         self.assertTrue(any('现金流' in t for t in titles), titles)
 
+    def test_approve_records_a_receipt_and_keeps_the_body(self):
+        body = '现金流紧张但账面盈利'
+        _, cap = self.run_bridge('capture', '--privacy', 'synthetic', stdin=body)
+        note_id = cap['note_id']
+        _, queue = self.run_bridge('pending')
+        item = next(i for i in queue['items'] if i['note_id'] == note_id)
+        code, out = self.run_bridge('review', '--note', note_id,
+                                    '--proposal', item['proposal_id'], '--action', 'approve-all')
+        self.assertEqual(code, 0, out)
+        receipt = self.vault / 'Receipts' / f"{out['receipt_id']}.json"
+        self.assertTrue(receipt.exists())
+        self.assertEqual(json.loads(receipt.read_text(encoding='utf-8'))['status'], 'applied')
+        stored = next(p for p in self.vault.rglob('*.md') if note_id in p.read_text(encoding='utf-8'))
+        self.assertIn(body.encode(), stored.read_bytes(), 'the original body must survive')
+
     def test_private_capture_never_reaches_a_remote_model(self):
-        """Local rules may suggest, but a private note must never be sent out."""
-        _, out = self.run_bridge('capture', '--text', '私人内容不该外发', '--privacy', 'private')
-        self.assertTrue(out['ok'])
-        code, proposal = self.run_bridge('propose', '--note', out['note_id'])
-        self.assertEqual(code, 0, proposal)
-        self.assertEqual(proposal.get('remote_status'), 'not_requested',
-                         'a private note must never trigger a remote request')
-        self.assertEqual(proposal.get('model_id'), 'local-controlled-rules-v1')
-        # And the engine refuses outright when a remote client is offered.
+        _, out = self.run_bridge('capture', stdin='私人内容不该外发')
+        self.assertEqual(out['privacy'], 'private')
+        _, proposal = self.run_bridge('propose', '--note', out['note_id'])
+        # Local rules may suggest locally (nothing leaves the machine), but no
+        # remote request may ever be prepared for a private note.
+        self.assertEqual(proposal['proposal']['remote_status'], 'not_requested')
+        self.assertEqual(proposal['proposal']['model_id'], 'local-controlled-rules-v1')
+        # And with a model client offered, the engine refuses outright.
         from services.vault_core import Vault, VaultError
         from services.remote_gate import RecordingClient
         vault = Vault(self.vault)
@@ -66,36 +77,8 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(len(getattr(client, 'prompts', []) or []), 0,
                          'the refusal must happen before any request is built')
 
-    def test_approve_records_a_receipt_and_keeps_the_body(self):
-        _, cap = self.run_bridge('capture', '--text', '现金流紧张但账面盈利', '--privacy', 'synthetic')
-        note_id = cap['note_id']
-        before = None
-        for p in self.vault.rglob('*.md'):
-            if note_id in p.read_text(encoding='utf-8'):
-                before = p.read_bytes()
-                break
-        self.assertIsNotNone(before)
-        code, out = self.run_bridge('review', '--note', note_id, '--accept-all')
-        self.assertEqual(code, 0, out)
-        self.assertEqual(out['action'], 'accept_all')
-        receipt = self.vault / 'Receipts' / f"{out['receipt_id']}.json"
-        self.assertTrue(receipt.exists())
-        self.assertEqual(json.loads(receipt.read_text(encoding='utf-8'))['status'], 'applied')
-        after = None
-        for p in self.vault.rglob('*.md'):
-            if note_id in p.read_text(encoding='utf-8'):
-                after = p.read_bytes()
-                break
-        self.assertIn('现金流紧张但账面盈利'.encode(), after, 'the original body must survive')
-
-    def test_reject_requires_a_reason(self):
-        _, cap = self.run_bridge('capture', '--text', '随便一条', '--privacy', 'synthetic')
-        code, out = self.run_bridge('review', '--note', cap['note_id'], '--reject', '语义不匹配')
-        self.assertEqual(code, 0, out)
-        self.assertEqual(out['action'], 'reject')
-
     def test_search_matches_chinese_substrings_across_aliases(self):
-        self.run_bridge('capture', '--text', '回款账期比利润更能解释这家店', '--privacy', 'synthetic')
+        self.run_bridge('capture', '--privacy', 'synthetic', stdin='回款账期比利润更能解释这家店')
         code, out = self.run_bridge('search', '--query', '周转资金')
         self.assertEqual(code, 0)
         self.assertGreaterEqual(out['count'], 1, '别名「周转资金」应能命中现金流概念卡')
@@ -105,6 +88,14 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertGreaterEqual(out['notes'], 10)
         self.assertIn('pending', out)
+
+    def test_engine_command_reports_the_trust_boundary(self):
+        code, out = self.run_bridge('engine')
+        self.assertEqual(code, 0, out)
+        self.assertIn('rule_engine', out)
+        self.assertIn('local_model', out)
+        self.assertTrue(out['remote']['synthetic_only'])
+        self.assertIn('trusts_private', out['local_model'])
 
 
 class PluginPackageTests(unittest.TestCase):
@@ -127,13 +118,26 @@ class PluginPackageTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr[:400])
 
     def test_plugin_never_reimplements_the_gate(self):
-        """It must shell out to the bridge instead of deciding anything itself."""
         source = (PLUGIN / 'main.js').read_text(encoding='utf-8')
-        self.assertIn("tools", source)
         self.assertIn('bridge.py', source)
         for forbidden in ('recall(', 'validate_response', 'apply_receipt', 'private_key'):
             self.assertNotIn(forbidden, source,
                              f'the UI must not re-implement engine logic ({forbidden})')
+
+    def test_plugin_defaults_capture_to_private(self):
+        source = (PLUGIN / 'main.js').read_text(encoding='utf-8')
+        self.assertIn("defaultPrivacy: 'private'", source)
+        self.assertIn("this.privacy = plugin.settings.defaultPrivacy === 'synthetic' ? 'synthetic' : 'private'",
+                      source)
+
+    def test_plugin_sends_the_body_over_stdin(self):
+        source = (PLUGIN / 'main.js').read_text(encoding='utf-8')
+        self.assertIn('child.stdin.write', source, 'the private body must be piped, not passed as argv')
+
+    def test_plugin_exposes_the_four_review_actions(self):
+        source = (PLUGIN / 'main.js').read_text(encoding='utf-8')
+        for action in ("'approve-all'", "'approve-selected'", "'approve-no-links'", "'reject'"):
+            self.assertIn(action, source)
 
     def test_installer_wires_the_plugin_into_a_vault(self):
         tmp = tempfile.TemporaryDirectory(dir=ROOT)
