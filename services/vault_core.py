@@ -354,6 +354,81 @@ JOURNAL_FIELDS = {'journal_version', 'journal_id', 'receipt_id', 'note_id', 'not
 TERMINAL_RECEIPT_STATES = {'stale', 'conflict', 'revoked', 'superseded'}
 
 
+class BundleIncomplete(VaultError):
+    """A conflict bundle could not be persisted completely (E01).
+
+    Raised instead of finalising the event, so the caller keeps the active
+    transaction and can retry once the underlying fault is gone.
+    """
+
+
+def store_version_blob(entry, data):
+    """Persist `data` at `<entry>/versions/<sha256>.bin`, verified (E01).
+
+    An existing file is never trusted because of its name: its real bytes are
+    re-hashed. A copy that does not match is quarantined as evidence and
+    regenerated from the trusted input. Publishing is staging -> verify ->
+    atomic replace, so a torn write can never appear complete.
+    """
+    entry = Path(entry)
+    versions = entry / 'versions'
+    versions.mkdir(parents=True, exist_ok=True)
+    digest = sha(data)
+    target = versions / f'{digest}.bin'
+
+    if target.exists():
+        if blob_is_intact(target, digest, len(data)):
+            return target, 'existing'
+        quarantine_blob(entry, target, digest)
+
+    staging = versions / f'.staging-{uuid.uuid4().hex}.bin'
+    try:
+        staging.write_bytes(data)
+        staged = staging.read_bytes()
+        if len(staged) != len(data) or sha(staged) != digest:
+            raise BundleIncomplete(
+                f'Conflict copy for {digest[:12]} failed its integrity check after writing.')
+        staging.replace(target)
+    except OSError as exc:
+        raise BundleIncomplete(f'Conflict copy for {digest[:12]} could not be written: {exc}') from None
+    finally:
+        try:
+            if staging.exists():
+                staging.unlink()
+        except OSError:
+            pass
+    return target, 'created'
+
+
+def blob_is_intact(path, digest, size):
+    """True only when the file exists AND its real bytes match size and digest."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return False
+    return len(data) == size and sha(data) == digest
+
+
+def quarantine_blob(entry, path, digest):
+    """Keep a damaged copy as evidence instead of deleting or trusting it."""
+    damaged = Path(entry) / 'damaged'
+    damaged.mkdir(parents=True, exist_ok=True)
+    try:
+        Path(path).replace(damaged / f'{digest}.{uuid.uuid4().hex[:8]}.bin')
+    except OSError as exc:
+        raise BundleIncomplete(f'A damaged conflict copy could not be isolated: {exc}') from None
+
+
+def verify_bundle_observations(entry, observations):
+    """Return the observation roles whose stored copy is not verifiable."""
+    bad = []
+    for obs in observations:
+        blob = Path(entry) / obs['file']
+        if not blob_is_intact(blob, obs['sha'], obs['bytes']):
+            bad.append(obs['role'])
+    return bad
+
+
 class Journal:
     """Durable write-ahead record of one note transaction (R1/C01).
 
@@ -1144,13 +1219,13 @@ class Vault:
 
         def observe(role, data, existed=True):
             digest = sha(data)
-            blob = versions / f'{digest}.bin'
-            if not blob.exists():
-                blob.write_bytes(data)
+            # store_version_blob verifies existing copies and stages+verifies new
+            # ones, so a torn write can never be declared complete (E01).
+            blob, how = store_version_blob(entry, data)
             if not any(o['sha'] == digest and o['role'] == role for o in observations):
                 observations.append({'role': role, 'sha': digest, 'bytes': len(data),
                                      'file': blob.relative_to(entry).as_posix(),
-                                     'existed': existed, 'at': now()})
+                                     'existed': existed, 'stored': how, 'at': now()})
 
         observe('original', journal['original'])
         observe('intended', journal['new'])
@@ -1159,6 +1234,11 @@ class Vault:
         else:
             observe('absent', b'', existed=False)
 
+        # Nothing may be declared complete until every referenced copy verifies.
+        bad = verify_bundle_observations(entry, observations)
+        if bad:
+            raise BundleIncomplete('Conflict bundle is incomplete; unverified roles: ' + ', '.join(sorted(bad)))
+
         meta = {'journal_id': journal['journal_id'], 'receipt_id': journal['receipt_id'],
                 'note_id': journal['note_id'], 'note_relpath': journal['note_relpath'],
                 'action': journal['action'], 'reason': reason,
@@ -1166,7 +1246,10 @@ class Vault:
                 'current_sha': sha(current) if current is not None else None,
                 'current_existed': current is not None,
                 'observations': observations, 'updated_at': now()}
-        atomic_write(entry / 'meta.json', (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        try:
+            atomic_write(entry / 'meta.json', (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        except OSError as exc:
+            raise BundleIncomplete(f'Conflict manifest could not be written: {exc}') from None
         return entry
 
     def resolve_conflict(self, journal_id, choice):
@@ -1222,24 +1305,27 @@ class Vault:
         return record
 
     def _observe_extra(self, entry, meta_path, meta, latest):
-        """Record a version seen while repairing, additively (D02/D03)."""
+        """Record a version seen while repairing, additively and verified (D02/D03/E01)."""
         if latest is None:
             return
         digest = sha(latest)
-        versions = entry / 'versions'
-        versions.mkdir(parents=True, exist_ok=True)
-        blob = versions / f'{digest}.bin'
-        if not blob.exists():
-            blob.write_bytes(latest)
+        # Same integrity rule as write_conflict_bundle: verified copy or nothing.
+        blob, how = store_version_blob(entry, latest)
         observations = list(meta.get('observations') or [])
         if not any(o['sha'] == digest for o in observations):
             observations.append({'role': 'current', 'sha': digest, 'bytes': len(latest),
                                  'file': blob.relative_to(entry).as_posix(),
-                                 'existed': True, 'at': now()})
-            meta['observations'] = observations
-            meta['current_sha'] = digest
-            meta['updated_at'] = now()
+                                 'existed': True, 'stored': how, 'at': now()})
+        bad = verify_bundle_observations(entry, observations)
+        if bad:
+            raise BundleIncomplete('Conflict bundle is incomplete; unverified roles: ' + ', '.join(sorted(bad)))
+        meta['observations'] = observations
+        meta['current_sha'] = digest
+        meta['updated_at'] = now()
+        try:
             atomic_write(meta_path, (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        except OSError as exc:
+            raise BundleIncomplete(f'Conflict manifest could not be updated: {exc}') from None
 
     def _mark_receipt_resolved(self, receipt_id, role):
         if not receipt_id:
@@ -1264,7 +1350,8 @@ class Vault:
         human edit, so it is treated as an unknown version and preserved.
         """
         report = {'completed': 0, 'reapplied': 0, 'recovered_from_journal': 0,
-                  'conflicts': 0, 'quarantined': [], 'skipped_terminal': 0, 'blocked_receipts': []}
+                  'conflicts': 0, 'quarantined': [], 'skipped_terminal': 0,
+                  'incomplete': [], 'blocked_receipts': []}
         for journal_path in self.active_journal_files():
             try:
                 journal = Journal.load(journal_path)
@@ -1305,8 +1392,15 @@ class Vault:
         # human saves after the first conflict is ever lost (D03).
         if state in TERMINAL_RECEIPT_STATES:
             if state == 'conflict' and (self.conflict_root() / journal['journal_id'] / 'meta.json').exists():
-                self.write_conflict_bundle(journal, journal_path, raw,
-                                           'additional version observed after the conflict was recorded')
+                try:
+                    self.write_conflict_bundle(journal, journal_path, raw,
+                                               'additional version observed after the conflict was recorded')
+                    self._archive_journal(journal_path)
+                except (BundleIncomplete, OSError) as exc:
+                    report['incomplete'].append({'journal': journal['journal_id'], 'reason': str(exc)[:160]})
+                    return          # keep it retryable; do not archive
+                report['skipped_terminal'] += 1
+                return
             self._archive_journal(journal_path)
             report['skipped_terminal'] += 1
             return
@@ -1327,12 +1421,24 @@ class Vault:
         # Anything else is an UNKNOWN version: empty files and byte prefixes
         # included. A byte shape cannot prove who wrote it, so nothing is
         # overwritten and every version is preserved for an explicit choice (D01).
-        entry = self.write_conflict_bundle(journal, journal_path, raw,
-                                           'current bytes match neither the original nor the intended version; '
-                                           'no automatic repair is allowed')
-        self._mark_receipt_terminal(receipt_path, 'conflict',
-                                    'current note version is unknown; nothing overwritten', entry)
-        self._archive_journal(journal_path)
+        try:
+            entry = self.write_conflict_bundle(
+                journal, journal_path, raw,
+                'current bytes match neither the original nor the intended version; '
+                'no automatic repair is allowed')
+        except BundleIncomplete as exc:
+            # The copies are not verifiably saved: do NOT finalise, do NOT archive.
+            report['incomplete'].append({'journal': journal['journal_id'], 'reason': str(exc)[:160]})
+            return
+        try:
+            self._mark_receipt_terminal(receipt_path, 'conflict',
+                                        'current note version is unknown; nothing overwritten', entry)
+            self._archive_journal(journal_path)
+        except OSError as exc:
+            # The bundle is safe but the event could not be finalised: retry later.
+            report['incomplete'].append({'journal': journal['journal_id'],
+                                         'reason': f'finalise failed: {exc}'[:160]})
+            return
         report['conflicts'] += 1
 
     def _republish_through_gate(self, journal, receipt, receipt_path, journal_path, report):
@@ -1505,6 +1611,7 @@ class Vault:
             return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0,
                     'quarantined': quarantined, 'conflicts': journals['conflicts'],
                     'skipped_terminal': journals['skipped_terminal'],
+                    'incomplete': journals['incomplete'],
                     'journals_completed': journals['completed'],
                     'journals_reapplied': journals['reapplied'],
                     'recovered_from_journal': journals['recovered_from_journal']}
@@ -1547,6 +1654,7 @@ class Vault:
         return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale,
                 'quarantined': quarantined, 'conflicts': journals['conflicts'],
                 'skipped_terminal': journals['skipped_terminal'],
+                'incomplete': journals['incomplete'],
                 'journals_completed': journals['completed'],
                 'journals_reapplied': journals['reapplied'],
                 'recovered_from_journal': journals['recovered_from_journal']}
