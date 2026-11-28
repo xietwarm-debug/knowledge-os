@@ -232,6 +232,35 @@ class E01RLatestRetryTests(Round6Base):
         self.assertFalse((self.path / 'System' / 'journal' / f"{journal['journal_id']}.json").exists(),
                          'the archived journal must not be replayed')
 
+    def test_reobserved_version_is_not_silently_approved_by_the_old_decision(self):
+        """Re-observing a new version must not bind the human's old decision to it."""
+        nid, note, journal, entry = self.conflicted_bundle()
+        latest = b'independent latest version nobody has reviewed'
+        with self.fault_on_staging(latest, 'partial'):
+            self.attempt_repair(journal, note, latest)
+        self.vault.recover()                       # re-observes `latest`
+
+        # 1. Nothing was published: the event is still a conflict, and the raw body
+        #    the human wrote is exactly what sits on disk (no approval rewrote it).
+        self.assertEqual(note['path'].read_bytes(), latest)
+        receipt = json.loads((self.path / 'Receipts' / f"{journal['receipt_id']}.json")
+                             .read_text(encoding='utf-8'))
+        self.assertEqual(receipt['status'], 'conflict')
+        self.assertTrue(all(r['status'] != 'applied'
+                            for r in (json.loads(p.read_text(encoding='utf-8'))
+                                      for p in (self.path / 'Receipts').glob('*.json'))),
+                        'no receipt may be applied to an unreviewed version')
+
+        # 2. The old decision cannot be re-applied to the new content.
+        with self.assertRaises(VaultError):
+            self.vault.apply_receipt(journal['receipt_id'], expected_status='pending')
+
+        # 3. The manifest records the new binding and every copy verifies.
+        meta = json.loads((entry / 'meta.json').read_text(encoding='utf-8'))
+        self.assertEqual(meta['current_sha'], sha(latest))
+        self.assertEqual(self.verify_all(entry), [])
+        self.assertTrue(self.recorded(entry, latest))
+
 
 if __name__ == '__main__':
     unittest.main()

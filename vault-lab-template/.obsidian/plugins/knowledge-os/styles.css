@@ -1,0 +1,103 @@
+/* Knowledge OS 插件样式 */
+.kos-capture-input,
+.kos-search-input {
+  width: 100%;
+  font-size: 15px;
+  line-height: 1.6;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  resize: vertical;
+}
+
+.kos-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.kos-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.kos-private {
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+}
+
+.kos-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.kos-error {
+  color: var(--text-error);
+  font-size: 13px;
+}
+
+.kos-review {
+  padding: 0 4px;
+}
+
+.kos-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: var(--background-secondary);
+}
+
+.kos-card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.kos-meta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 8px 0;
+}
+
+.kos-links {
+  margin: 8px 0;
+}
+
+.kos-link {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.kos-reason {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 22px;
+}
+
+.kos-excerpt {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 4px 0;
+}
+
+.kos-result {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.kos-result-title {
+  cursor: pointer;
+  font-weight: 600;
+}

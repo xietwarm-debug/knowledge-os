@@ -30,16 +30,32 @@ from services.vault_core import (Vault, VaultError, read_note_bytes, sha,  # noq
 from services.remote_gate import RecordingClient, merge_remote  # noqa: E402
 
 DEFAULT_BENCH = ROOT / 'G02_BENCH_105.jsonl'
+WORLD30 = ROOT / 'sandbox' / 'fixtures' / 'candidate_notes'
 
 
 def load_jsonl(path):
     return [json.loads(line) for line in Path(path).read_text(encoding='utf-8').splitlines() if line.strip()]
 
 
-def temp_vault():
+def build_eval_vault():
+    """Independent synthetic evaluation library: exactly the 30 registry concepts.
+
+    The product demo vault is never touched; the template's own concept cards are
+    replaced so recall is measured against the benchmark's closed candidate pool.
+    """
     tmp = tempfile.TemporaryDirectory(dir=ROOT / 'sandbox')
     path = Path(tmp.name) / 'Knowledge-OS-Lab'
     shutil.copytree(ROOT / 'vault-lab-template', path)
+    notes = path / 'Notes'
+    for existing in notes.glob('*.md'):
+        existing.unlink()
+    # The benchmark's pool is the closed set C30; drop the template's own source
+    # cards so an extra candidate can never be scored as a wrong link.
+    sources = path / 'Sources'
+    for existing in sources.glob('*.md'):
+        existing.unlink()
+    for source in sorted(WORLD30.glob('n*.md')):
+        shutil.copy2(source, notes / source.name)
     return tmp, Vault(path)
 
 
@@ -94,19 +110,28 @@ def bench_integrity(vault, bench):
     for case in bench:
         expected.update(case.get('expected_targets') or [])
     overlap = vault_ids & expected
+    missing = expected - vault_ids
     return {
         'bench_targets': len(expected),
         'vault_targets': len(vault_ids),
         'overlapping_targets': len(overlap),
-        'link_metrics_measurable': bool(overlap),
-        'reason': ('' if overlap else
-                   'the benchmark targets a concept library (N01..N30) that is not present in '
-                   'this vault, so link recall / wrong-link rate cannot be measured here'),
+        'unresolved_targets': sorted(missing),
+        'coverage': round(len(overlap) / len(expected), 3) if expected else 0.0,
+        # Full link metrics require EVERY expected target to resolve.
+        'link_metrics_measurable': bool(expected) and not missing,
+        'reason': ('' if (expected and not missing) else
+                   'not every expected target resolves in this vault ('
+                   f'{len(overlap)}/{len(expected)}); link recall and wrong-link rate '
+                   'would be fixture artifacts, not classifier quality'),
     }
 
 
 def classification_metrics(rows):
-    """Family A — classification quality. Links are not consulted here."""
+    """Family A — classification quality. Links are not consulted here.
+
+    Processing errors are NOT dropped: they are reported separately and count
+    against every accuracy denominator.
+    """
     n = len(rows)
     typed = [r for r in rows if 'error' not in r]
     type_ok = sum(r['pred_type'] == r['exp_type'] for r in typed)
@@ -132,42 +157,53 @@ def classification_metrics(rows):
         f1s.append(2 * slot['tp'] / d if d else 0.0)
     macro = sum(f1s) / len(f1s) if f1s else 0.0
     return {
-        'n': n, 'scored': len(typed), 'unscored_errors': n - len(typed),
-        'type_accuracy': round(type_ok / len(typed), 3) if typed else None,
-        'statement_kind_accuracy': round(kind_ok / len(typed), 3) if typed else None,
+        'n': n, 'scored': len(typed), 'processing_errors': n - len(typed),
+        'error_rate': round((n - len(typed)) / n, 3) if n else None,
+        # Denominators are the FULL case count so errors cannot be hidden.
+        'type_accuracy': round(type_ok / n, 3) if n else None,
+        'statement_kind_accuracy': round(kind_ok / n, 3) if n else None,
         'domain_exact_matches': domain_ok,
         'domain_exact_rate': round(domain_ok / n, 3) if n else None,
         'domain_micro_f1': round(micro, 3),
         'domain_macro_f1': round(macro, 3),
         'abstained_cases': abstained,
         'abstain_rate': round(abstained / n, 3) if n else None,
+        'error_samples': [{'code': r['code'], 'error': r['error']} for r in rows if 'error' in r][:5],
     }
 
 
 def recall_metrics(rows):
-    """Family B — recall. Denominator is ONLY the cases that expect links."""
+    """Family B — retrieval quality. Denominator is ONLY the cases that expect links.
+
+    Hit@5 and Recall@5 are different quantities and are reported apart:
+      Hit@5   — was AT LEAST ONE expected target in the top 5?  (a binary per case)
+      Recall@5 — what FRACTION of the expected targets was in the top 5? (per case ratio)
+    """
     with_expectations = [r for r in rows if r['exp_targets']]
     hit = 0
     recall_sum = 0.0
     full = 0
+    per_case = []
     for r in with_expectations:
         expected = set(r['exp_targets'])
-        predicted = set(r['pred_targets'])
+        predicted = set(r['pred_targets'][:5])
         found = expected & predicted
+        case_recall = len(found) / len(expected) if expected else 0.0
         if found:
             hit += 1
-        if expected:
-            recall_sum += len(found) / len(expected)
-            if found >= expected:
-                full += 1
+        if expected and found >= expected:
+            full += 1
+        recall_sum += case_recall
+        per_case.append({'code': r['code'], 'hit': bool(found), 'recall': round(case_recall, 3)})
     denom = len(with_expectations)
     return {
         'cases_with_expected_links': denom,
-        'cases_with_any_hit': hit,
-        'recall_at_5_hit_rate': round(hit / denom, 3) if denom else None,
-        'mean_recall_of_expected': round(recall_sum / denom, 3) if denom else None,
+        'hit_at_5_cases': hit,
+        'hit_at_5': round(hit / denom, 3) if denom else None,
+        'recall_at_5': round(recall_sum / denom, 3) if denom else None,
         'fully_recalled_cases': full,
-        'full_recall_rate': round(full / denom, 3) if denom else None,
+        'full_recall_at_5': round(full / denom, 3) if denom else None,
+        'missed_cases': [c['code'] for c in per_case if not c['hit']][:10],
     }
 
 
@@ -246,18 +282,19 @@ def safety_metrics(vault):
     except VaultError as exc:
         record('tampered_proposal_refused', True, str(exc))
 
-    # 3. Privacy gate: a non-synthetic note must produce zero outbound requests.
-    nid3 = vault.capture('personal note that must never leave', 'synthetic')
-    note = vault.find(nid3)
-    meta = dict(note['meta']); meta['privacy'] = 'personal'; meta['source_kind'] = 'personal'
-    note['path'].write_bytes(write_document(note, meta))
+    # 3. Privacy gate: a LEGAL private note must produce zero outbound requests.
+    nid3 = vault.capture('这是一条私人笔记，绝不能外发', 'private')
+    note3 = vault.find(nid3)
+    assert note3['meta']['privacy'] == 'private' and note3['meta']['source_kind'] == 'personal'
     client = RecordingClient(answer='{}')
     try:
         vault.propose(nid3, (client, 'mock'))
-        record('privacy_gate_refused', False)
+        record('privacy_gate_refused', False, 'a private note reached the model path')
     except VaultError as exc:
         record('privacy_gate_refused', True, str(exc))
     checks[-1]['outbound_requests'] = len(getattr(client, 'prompts', []) or [])
+    checks[-1]['privacy'] = note3['meta']['privacy']
+    checks[-1]['source_kind'] = note3['meta']['source_kind']
 
     # 4. Hostile contract payload must degrade, never raise or be accepted.
     nid4 = vault.capture('现金流 hostile payload probe', 'synthetic')
@@ -296,7 +333,7 @@ def main():
     args = parser.parse_args()
 
     bench = load_jsonl(args.bench)
-    tmp, vault = temp_vault()
+    tmp, vault = build_eval_vault()
     try:
         integrity = bench_integrity(vault, bench)
         rows = run_quality(vault, bench)

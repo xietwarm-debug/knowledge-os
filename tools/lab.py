@@ -98,6 +98,9 @@ def main(argv=None):
                     inbox_unregistered += 1
             plugin_file = path / '.obsidian' / 'community-plugins.json'
             plugins = json.loads(plugin_file.read_text(encoding='utf-8')) if plugin_file.exists() else None
+            enabled = list(plugins or [])
+            bundled = [p for p in enabled if p == 'knowledge-os']
+            third_party = [p for p in enabled if p != 'knowledge-os']
             receipts = []
             for q in (path / 'Receipts').glob('*.json'):
                 try:
@@ -106,7 +109,9 @@ def main(argv=None):
                     receipts.append({'status': 'corrupt'})
             print(json.dumps({'status': 'passed', 'indexed_notes': len(notes), 'domains': len(vault.registry['domains']),
                               'topics': len(vault.registry['approved_topics']),
-                              'community_plugins': len(plugins) if plugins is not None else 'unknown',
+                              'community_plugins': len(third_party),
+                              'bundled_plugins': bundled,
+                              'third_party_plugins': third_party,
                               'inbox_files': inbox_total, 'inbox_unregistered': inbox_unregistered,
                               'pending_registrations': vault.pending_registrations(),
                               'receipts': {'total': len(receipts), 'applied': sum(r.get('status') == 'applied' for r in receipts),

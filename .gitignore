@@ -1,4 +1,4 @@
-# Credentials and local configuration
+﻿# Credentials and local configuration
 .env
 .env.*
 !.env.example
@@ -15,7 +15,12 @@ reports/public-input/
 private/
 local-vault/
 local-assets/
-.obsidian/
+
+**/.obsidian/*
+!**/.obsidian/community-plugins.json
+!**/.obsidian/plugins/
+**/.obsidian/plugins/*
+!**/.obsidian/plugins/knowledge-os/
 # Build caches
 __pycache__/
 # Runtime lock of the experiment vault (empty file, recreated on demand)

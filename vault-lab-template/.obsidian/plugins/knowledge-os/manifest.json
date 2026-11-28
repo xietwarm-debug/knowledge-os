@@ -1,0 +1,9 @@
+{
+  "id": "knowledge-os",
+  "name": "Knowledge OS",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "一键捕获、图形化审核与中文检索。所有建议必须人工批准，原文不被改写。",
+  "author": "Knowledge OS",
+  "isDesktopOnly": true
+}
