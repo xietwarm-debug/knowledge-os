@@ -2,7 +2,7 @@
 
 日期：2026-11-28。依据：`docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_4.md` 与独立探针 `docs/audit/astra_round4_tests.py`。
 
-起止提交：`6cce2b9` → 本轮提交（见 §9）。四份审计报告与四套独立探针**原样保留，未改动**。
+起止提交：`6cce2b9` → `0733117`。四份审计报告与四套独立探针**原样保留，未改动**。
 
 状态：**D01（P0）、D02（P0）与冲突包重跑问题已修复并附字节级证据。F11 仍为部分完成。待 Astra 独立复审，Phase 2 未启动。** 不自行宣布 Phase 1 通过。
 
@@ -145,7 +145,7 @@ prefix {"edit_preserved": true, "conflict_snapshots": 0, "conflicts": 1, "recove
 
 ## 9. 提交范围
 
-提交 `（见 Git 日志：本轮提交）`，起 `6cce2b9`。
+提交 `0733117`，起 `6cce2b9`。
 
 - 修改：`services/vault_core.py`、`tools/lab.py`、`tests/test_audit_round2.py`、`tests/test_audit_round3.py`、`sandbox/r3_evidence.py`
 - 新增：`tests/test_audit_round4.py`、`sandbox/r4_evidence.py`、本报告、`docs/audit/ASTRA_REVIEW_HANDOFF.md` 更新
