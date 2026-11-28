@@ -2,7 +2,7 @@
 
 日期：2026-11-28。依据：`docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_3.md` 与独立探针 `docs/audit/astra_round3_tests.py`。
 
-起止提交：`9d57445` → 本轮提交（见文末）。三份审计报告与三套独立探针**原样保留，未改动**。
+起止提交：`9d57445` → `ec91146`。三份审计报告与三套独立探针**原样保留，未改动**。
 
 状态：**C01–C04 已修复并附逐注入点证据；F11 仍为部分完成。待 Astra 独立复审，Phase 2 未启动。** 不自行宣布 Phase 1 通过。
 
@@ -164,8 +164,10 @@
 
 ## 11. 提交范围
 
-本轮提交仅含：`services/vault_core.py`、`tests/test_audit_round2.py`、`tests/test_audit_round3.py`、`tests/test_lab.py`、`sandbox/r3_evidence.py`、`sandbox/demo_e2e.py`、`.gitignore`、本报告与 `docs/audit/ASTRA_REVIEW_HANDOFF.md`。
+提交 `ec91146`（起 `9d57445`）。本轮提交仅含：`services/vault_core.py`、`tests/test_audit_round2.py`、`tests/test_audit_round3.py`、`tests/test_lab.py`、`sandbox/r3_evidence.py`、`sandbox/demo_e2e.py`、`.gitignore`、本报告与 `docs/audit/ASTRA_REVIEW_HANDOFF.md`。
 
-未修改：`docs/audit/ASTRA_PHASE_1_AUDIT.md`、`docs/audit/ASTRA_PHASE_1_REAUDIT.md`、`docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_3.md`、`docs/audit/astra_boundary_tests.py`、`docs/audit/astra_recheck_tests.py`、`docs/audit/astra_round3_tests.py`。
+同时纳入版本控制（**内容未改**）：`docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_3.md`、`docs/audit/astra_round3_tests.py`。
 
-交付库 `Knowledge-OS-Lab/` 内容未变（`git status` 干净）；演示脚本改在临时副本运行。
+未修改：`docs/audit/ASTRA_PHASE_1_AUDIT.md`、`docs/audit/ASTRA_PHASE_1_REAUDIT.md`、`docs/audit/astra_boundary_tests.py`、`docs/audit/astra_recheck_tests.py`。
+
+交付库 `Knowledge-OS-Lab/` 内容未变（`git status` 干净）；演示脚本改在临时副本运行。未推送远端。
