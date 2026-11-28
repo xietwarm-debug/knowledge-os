@@ -115,6 +115,8 @@ def main(argv=None):
                                            'corrupt': sum(r.get('status') == 'corrupt' for r in receipts)},
                               'unfinished_journals': len(list((path / 'System' / 'journal').glob('*.json')))
                               if (path / 'System' / 'journal').exists() else 0,
+                              'unresolved_conflicts': sorted(p.name for p in (path / 'System' / 'conflicts').iterdir()
+                                                             if p.is_dir()) if (path / 'System' / 'conflicts').exists() else [],
                               'checked': ['Inbox', 'Notes', 'Sources', 'System/taxonomy.json', 'System/EXPERIMENT.json',
                                           'Receipts', 'System/journal'],
                               'not_checked': ['Bases views (GUI)', 'Backlinks resolution (GUI)'],

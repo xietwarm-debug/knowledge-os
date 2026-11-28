@@ -35,7 +35,7 @@ class AuditRound2Tests(unittest.TestCase):
         return self.vault.find(nid)['body']
 
     # ---------- R1: interrupted in-place write must be recoverable ----------
-    def test_R1_partial_write_recovers_original_body_byte_exactly(self):
+    def test_R1_partial_write_preserves_original_byte_exactly(self):
         nid, note = self.cap('现金流 body')
         original_bytes = note['bytes']
         original_body = note['body']
@@ -49,16 +49,28 @@ class AuditRound2Tests(unittest.TestCase):
         with patch.object(c, 'atomic_write', partial):
             with self.assertRaises(OSError):
                 self.vault.approve(nid, proposal_id=pr['proposal_id'])
-        # The note is now unparseable; recovery must not depend on parsing it.
+        # D01: a half written file is an UNKNOWN version, not proof of authorship.
+        # Nothing is overwritten; every version is preserved byte-for-byte.
         self.assertLess(len(note['path'].read_bytes()), len(original_bytes))
         result = self.vault.recover()
-        self.assertTrue(result.get('recovered_from_journal'), result)
-        self.assertEqual(note['path'].read_bytes(), original_bytes, 'bytes must be restored exactly')
-        self.assertEqual(sha(note['path'].read_bytes()), sha(original_bytes))
-        restored = read_note_bytes(note['path'].read_bytes(), note['path'])
+        self.assertEqual(result['conflicts'], 1, result)
+        self.assertEqual(result['recovered_from_journal'], 0, 'no heuristic auto-repair is allowed')
+        self.assertEqual(note['path'].read_bytes(), original_bytes[:8],
+                         'the half written bytes stay in place for a human decision')
+        preserved = self.preserved_versions(note['path'])
+        self.assertIn(sha(original_bytes), preserved, 'the original version must be recoverable')
+        self.assertEqual(preserved[sha(original_bytes)], original_bytes, 'byte-identical original')
+        restored = read_note_bytes(preserved[sha(original_bytes)], note['path'])
         self.assertEqual(restored['body'], original_body)
 
-    def test_R1_truncated_to_zero_is_recoverable(self):
+    def preserved_versions(self, note_path):
+        """All version blobs preserved in the conflict bundle, keyed by SHA."""
+        out = {}
+        for p in (self.path / 'System' / 'conflicts').rglob('*.bin'):
+            out[sha(p.read_bytes())] = p.read_bytes()
+        return out
+
+    def test_R1_truncated_to_zero_is_preserved_not_overwritten(self):
         nid, note = self.cap('零字节截断')
         original_bytes = note['bytes']
         pr = self.vault.propose(nid)
@@ -72,8 +84,12 @@ class AuditRound2Tests(unittest.TestCase):
             with self.assertRaises(OSError):
                 self.vault.approve(nid, proposal_id=pr['proposal_id'])
         self.assertEqual(note['path'].read_bytes(), b'')
-        self.vault.recover()
-        self.assertEqual(note['path'].read_bytes(), original_bytes)
+        result = self.vault.recover()
+        self.assertEqual(result['conflicts'], 1, result)
+        self.assertEqual(note['path'].read_bytes(), b'', 'an emptied file is not auto-filled')
+        preserved = self.preserved_versions(note['path'])
+        self.assertEqual(preserved[sha(original_bytes)], original_bytes,
+                         'the original version must be recoverable byte-exactly')
 
     def test_R1_write_then_raise_is_completed_not_lost(self):
         nid, note = self.cap('写入后异常')

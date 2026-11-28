@@ -94,6 +94,15 @@ def c01_append(v):
             'conflicts': rec['conflicts'], 'state': after}
 
 
+def bundle_versions(v):
+    """Every byte blob preserved in any conflict bundle, keyed by SHA."""
+    out = {}
+    root = v.root / 'System' / 'conflicts'
+    for p in root.rglob('*.bin') if root.exists() else []:
+        out[sha(p.read_bytes())] = p.read_bytes()
+    return out
+
+
 def c01_truncate(v):
     nid = v.capture('现金流 original', 'synthetic')
     pr = v.propose(nid)
@@ -101,10 +110,13 @@ def c01_truncate(v):
     original_sha = sha(note['bytes'])
     note['path'].write_bytes(b'')
     rec = v.recover()
-    return {'expect': 'original restored byte-exactly, recovered_from_journal=1',
-            'original_sha': original_sha[:16], 'after_sha': sha(note['path'].read_bytes())[:16],
-            'byte_identical': sha(note['path'].read_bytes()) == original_sha,
-            'recovered_from_journal': rec['recovered_from_journal']}
+    versions = bundle_versions(v)
+    return {'expect': 'D01: emptied file stays empty; original preserved in the bundle',
+            'note_after_sha': sha(note['path'].read_bytes())[:16],
+            'note_left_empty': note['path'].read_bytes() == b'',
+            'conflicts': rec['conflicts'],
+            'original_sha': original_sha[:16],
+            'original_preserved_byte_exact': versions.get(original_sha) == note['bytes']}
 
 
 def c01_halfwrite(v):
@@ -116,10 +128,13 @@ def c01_halfwrite(v):
     new = Journal.load(jp)['new']
     note['path'].write_bytes(new[:12])
     rec = v.recover()
-    return {'expect': 'prefix truncation restored to original',
-            'half_write_bytes': 12,
-            'byte_identical': sha(note['path'].read_bytes()) == original_sha,
-            'recovered_from_journal': rec['recovered_from_journal']}
+    versions = bundle_versions(v)
+    return {'expect': 'D01: a byte prefix is not proof of a half write; nothing overwritten',
+            'note_after_sha': sha(note['path'].read_bytes())[:16],
+            'half_write_left_in_place': note['path'].read_bytes() == new[:12],
+            'conflicts': rec['conflicts'],
+            'original_preserved_byte_exact': versions.get(original_sha) == note['bytes'],
+            'intended_preserved_byte_exact': versions.get(sha(new)) == new}
 
 
 def c01_recreate(v):

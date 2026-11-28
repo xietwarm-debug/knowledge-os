@@ -1124,25 +1124,132 @@ class Vault:
         return target
 
     def write_conflict_bundle(self, journal, journal_path, current, reason):
-        """Preserve current + original + intended, then archive (C01).
+        """Preserve every observed version, additively (C01/D01/D03).
 
-        Nothing is overwritten. The bundle is written before any receipt/bookkeeping
-        change, so an interrupted recovery can be re-run and finds everything.
+        Versions are stored as `versions/<sha256>.bin`, so re-running recovery can
+        only ever ADD a version, never overwrite one. `meta.json` is written last
+        and carries an append-only observation list; its presence means the bundle
+        is complete, so the event state may then be updated.
         """
         entry = self.conflict_root() / journal['journal_id']
-        entry.mkdir(parents=True, exist_ok=True)
-        (entry / 'current.bin').write_bytes(current if current is not None else b'')
-        (entry / 'original.bin').write_bytes(journal['original'])
-        (entry / 'intended.bin').write_bytes(journal['new'])
+        versions = entry / 'versions'
+        versions.mkdir(parents=True, exist_ok=True)
+
+        observations = []
+        try:
+            previous = json.loads((entry / 'meta.json').read_text(encoding='utf-8'))
+            observations = list(previous.get('observations') or [])
+        except (OSError, ValueError):
+            observations = []
+
+        def observe(role, data, existed=True):
+            digest = sha(data)
+            blob = versions / f'{digest}.bin'
+            if not blob.exists():
+                blob.write_bytes(data)
+            if not any(o['sha'] == digest and o['role'] == role for o in observations):
+                observations.append({'role': role, 'sha': digest, 'bytes': len(data),
+                                     'file': blob.relative_to(entry).as_posix(),
+                                     'existed': existed, 'at': now()})
+
+        observe('original', journal['original'])
+        observe('intended', journal['new'])
+        if current is not None:
+            observe('current', current)
+        else:
+            observe('absent', b'', existed=False)
+
         meta = {'journal_id': journal['journal_id'], 'receipt_id': journal['receipt_id'],
                 'note_id': journal['note_id'], 'note_relpath': journal['note_relpath'],
                 'action': journal['action'], 'reason': reason,
+                'original_sha': journal['original_sha'], 'new_sha': journal['new_sha'],
                 'current_sha': sha(current) if current is not None else None,
                 'current_existed': current is not None,
-                'original_sha': journal['original_sha'], 'new_sha': journal['new_sha'],
-                'created_at': now()}
+                'observations': observations, 'updated_at': now()}
         atomic_write(entry / 'meta.json', (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
         return entry
+
+    def resolve_conflict(self, journal_id, choice):
+        """Explicit, human-chosen repair of a conflict bundle (D01/D02).
+
+        There is no heuristic here: the caller names the version to restore, the
+        write is bound to the bytes just read, and a newer edit aborts it.
+        """
+        check_uuid(journal_id)
+        entry = self.conflict_root() / journal_id
+        meta_path = entry / 'meta.json'
+        if not meta_path.exists():
+            raise VaultError('No conflict bundle for that journal.')
+        meta = json.loads(meta_path.read_text(encoding='utf-8'))
+        allowed = {'original': 'original', 'intended': 'intended', 'current': 'current'}
+        if choice not in allowed:
+            raise VaultError(f'Choice must be one of {sorted(allowed)}.')
+        role = allowed[choice]
+        matches = [o for o in meta.get('observations') or [] if o['role'] == role]
+        if not matches:
+            raise VaultError(f'The bundle holds no "{role}" version to restore.')
+        chosen = matches[-1]
+        blob = entry / chosen['file']
+        if not blob.exists():
+            raise VaultError('The recorded version file is missing from the bundle.')
+        data = blob.read_bytes()
+        if sha(data) != chosen['sha']:
+            raise VaultError('The recorded version file does not match its digest.')
+
+        note_path = self.path(meta['note_relpath'])
+        current = note_path.read_bytes() if note_path.exists() else None
+        if current is None or sha(current) != meta.get('current_sha'):
+            raise VaultError('The note changed since the conflict was recorded; '
+                             'review it again and resolve the newer conflict.')
+        try:
+            # Bound to the exact bytes just read: a further save in the write
+            # window wins and aborts this repair (D02).
+            atomic_write(note_path, data, expected=current)
+        except VaultError:
+            latest = note_path.read_bytes() if note_path.exists() else None
+            self._observe_extra(entry, meta_path, meta, latest)
+            raise VaultError('The note was edited again during repair; the newest version '
+                             'was kept and preserved in the conflict bundle.') from None
+
+        record = {'journal_id': journal_id, 'choice': role, 'restored_sha': chosen['sha'],
+                  'replaced_sha': sha(current), 'at': now()}
+        applied = list(meta.get('resolutions') or [])
+        applied.append(record)
+        meta['resolutions'] = applied
+        meta['updated_at'] = now()
+        atomic_write(meta_path, (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        self._mark_receipt_resolved(meta.get('receipt_id'), role)
+        return record
+
+    def _observe_extra(self, entry, meta_path, meta, latest):
+        """Record a version seen while repairing, additively (D02/D03)."""
+        if latest is None:
+            return
+        digest = sha(latest)
+        versions = entry / 'versions'
+        versions.mkdir(parents=True, exist_ok=True)
+        blob = versions / f'{digest}.bin'
+        if not blob.exists():
+            blob.write_bytes(latest)
+        observations = list(meta.get('observations') or [])
+        if not any(o['sha'] == digest for o in observations):
+            observations.append({'role': 'current', 'sha': digest, 'bytes': len(latest),
+                                 'file': blob.relative_to(entry).as_posix(),
+                                 'existed': True, 'at': now()})
+            meta['observations'] = observations
+            meta['current_sha'] = digest
+            meta['updated_at'] = now()
+            atomic_write(meta_path, (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+
+    def _mark_receipt_resolved(self, receipt_id, role):
+        if not receipt_id:
+            return
+        receipt_path = self.path(f'Receipts/{receipt_id}.json')
+        if not receipt_path.exists():
+            return
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+        receipt.setdefault('conflict_resolutions', []).append({'role': role, 'at': now()})
+        atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
 
     def recover_journals(self):
         """Resolve interrupted note transactions without parsing the note (C01-C03).
@@ -1150,8 +1257,11 @@ class Vault:
         Classification of the bytes currently on disk:
           == intended   -> the write landed; only bookkeeping is missing
           == original   -> never landed; must pass the FULL approval gate again
-          prefix/empty  -> our own interrupted write; original is restored
-          anything else -> unknown third version; CONFLICT, never overwritten
+          anything else -> CONFLICT: preserved, never overwritten (D01)
+
+        There is deliberately no "looks like a half write" heuristic: an empty
+        file or a byte prefix of the intended version is just as likely to be a
+        human edit, so it is treated as an unknown version and preserved.
         """
         report = {'completed': 0, 'reapplied': 0, 'recovered_from_journal': 0,
                   'conflicts': 0, 'quarantined': [], 'skipped_terminal': 0, 'blocked_receipts': []}
@@ -1191,7 +1301,12 @@ class Vault:
         raw_sha = sha(raw) if raw is not None else None
 
         # A receipt that is finished business must never be replayed (C03).
+        # A conflict, however, keeps absorbing newer versions so that nothing a
+        # human saves after the first conflict is ever lost (D03).
         if state in TERMINAL_RECEIPT_STATES:
+            if state == 'conflict' and (self.conflict_root() / journal['journal_id'] / 'meta.json').exists():
+                self.write_conflict_bundle(journal, journal_path, raw,
+                                           'additional version observed after the conflict was recorded')
             self._archive_journal(journal_path)
             report['skipped_terminal'] += 1
             return
@@ -1209,17 +1324,12 @@ class Vault:
             self._republish_through_gate(journal, receipt, receipt_path, journal_path, report)
             return
 
-        if raw is not None and (raw == b'' or journal['new'].startswith(raw)):
-            # Our own interrupted write (truncation or prefix). Restore the original.
-            atomic_write(note_path, journal['original'])
-            self._mark_receipt_stale(receipt_path, 'interrupted write; original bytes restored')
-            self._archive_journal(journal_path)
-            report['recovered_from_journal'] += 1
-            return
-
-        # Unknown third version: preserve everything and require a human decision.
+        # Anything else is an UNKNOWN version: empty files and byte prefixes
+        # included. A byte shape cannot prove who wrote it, so nothing is
+        # overwritten and every version is preserved for an explicit choice (D01).
         entry = self.write_conflict_bundle(journal, journal_path, raw,
-                                           'current bytes match neither the original nor the intended version')
+                                           'current bytes match neither the original nor the intended version; '
+                                           'no automatic repair is allowed')
         self._mark_receipt_terminal(receipt_path, 'conflict',
                                     'current note version is unknown; nothing overwritten', entry)
         self._archive_journal(journal_path)

@@ -96,6 +96,15 @@ class Round3Base(unittest.TestCase):
 class C01UnknownVersionTests(Round3Base):
     """An unknown third version must never be overwritten."""
 
+    def stored_versions(self, entry):
+        """Every byte blob preserved in a conflict bundle, keyed by SHA."""
+        return {sha(p.read_bytes()): p.read_bytes() for p in entry.rglob('*.bin')}
+
+    def bundle_entry(self):
+        root = self.path / 'System' / 'conflicts'
+        (entry,) = list(root.iterdir())
+        return entry
+
     def test_C01_user_appended_edit_is_preserved_and_conflicted(self):
         nid, pr, note = self.approved_or_pending_note()
         self.interrupt_before_note_write(nid, pr, note)
@@ -110,14 +119,14 @@ class C01UnknownVersionTests(Round3Base):
         self.assertEqual(result['conflicts'], 1, result)
         self.assertEqual(result['recovered_from_journal'], 0)
         # All three versions are recoverable from the conflict bundle.
-        bundle = self.path / 'System' / 'conflicts'
-        (entry,) = list(bundle.iterdir())
-        self.assertTrue((entry / 'current.bin').read_bytes() == edited)
-        self.assertTrue((entry / 'original.bin').exists())
-        self.assertTrue((entry / 'intended.bin').exists())
+        entry = self.bundle_entry()
+        versions = self.stored_versions(entry)
+        self.assertIn(before_sha, versions, 'the user version is preserved')
+        self.assertIn(sha(note['bytes']), versions, 'the original version is preserved')
         meta = json.loads((entry / 'meta.json').read_text(encoding='utf-8'))
         self.assertEqual(meta['note_id'], nid)
-        self.assertEqual(meta['current_sha'], sha(edited))
+        self.assertEqual(meta['current_sha'], before_sha)
+        self.assertIn('intended', {o['role'] for o in meta['observations']})
         # Note must not have been published as approved.
         self.assertNotEqual(self.vault.find(nid)['meta']['ai_status'], 'approved')
 
@@ -133,26 +142,30 @@ class C01UnknownVersionTests(Round3Base):
         self.assertEqual(note['path'].read_bytes(), edited, 'a complete valid user version must be preserved')
         self.assertEqual(self.vault.find(nid)['meta']['understanding'], 'can_explain')
 
-    def test_C01_truncated_to_zero_restores_original(self):
+    def test_C01_truncated_to_zero_preserves_original(self):
         nid, pr, note = self.approved_or_pending_note()
         original = note['bytes']
         self.interrupt_before_note_write(nid, pr, note)
         note['path'].write_bytes(b'')
         result = self.vault.recover()
-        self.assertEqual(note['path'].read_bytes(), original)
-        self.assertEqual(sha(note['path'].read_bytes()), sha(original))
-        self.assertEqual(result['recovered_from_journal'], 1, result)
+        # D01: an emptied file is an unknown version, not proof of a half write.
+        self.assertEqual(result['conflicts'], 1, result)
+        self.assertEqual(note['path'].read_bytes(), b'', 'the emptied file stays as the human left it')
+        versions = self.stored_versions(self.bundle_entry())
+        self.assertEqual(versions[sha(original)], original, 'the original is recoverable byte-exactly')
 
-    def test_C01_half_write_prefix_restores_original(self):
+    def test_C01_half_write_prefix_preserves_original(self):
         nid, pr, note = self.approved_or_pending_note()
         original = note['bytes']
         self.interrupt_before_note_write(nid, pr, note)
         journal = Journal.load(next((self.path / 'System' / 'journal').glob('*.json')))
         new = journal['new']
         note['path'].write_bytes(new[:12])
-        self.vault.recover()
-        self.assertEqual(note['path'].read_bytes(), original, 'prefix truncation is recoverable')
-        self.assertEqual(sha(note['path'].read_bytes()), sha(original))
+        result = self.vault.recover()
+        self.assertEqual(result['conflicts'], 1, result)
+        self.assertEqual(note['path'].read_bytes(), new[:12], 'a byte prefix is not auto-repaired')
+        versions = self.stored_versions(self.bundle_entry())
+        self.assertEqual(versions[sha(original)], original, 'the original is recoverable byte-exactly')
 
     def test_C01_delete_then_recreate_is_conflict_not_overwrite(self):
         nid, pr, note = self.approved_or_pending_note()

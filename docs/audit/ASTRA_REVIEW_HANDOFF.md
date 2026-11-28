@@ -1,31 +1,31 @@
 # ASTRA 复审入口
 
-状态：**待 Astra 独立复审（第三轮）。** 修复由 DeepSeek Harness 完成，未自行宣称 Phase 1 通过。Phase 2 未启动。
+状态：**待 Astra 独立复审（第四轮）。** 修复由 DeepSeek Harness 完成，未自行宣称 Phase 1 通过。Phase 2 未启动。
 
-**尚未关闭的 P0/P1：无。** C01（P0）与 C02/C03/C04（P1）本轮修复，附逐注入点证据。**F11 仍为部分完成，未关闭。**
+**未关闭项（更正上一轮表述）**：上一轮写「尚未关闭的 P0/P1：无」是**不准确**的。第四轮复审证明 C01 未关闭，并新增两项 P0（D01 前缀误判、D02 恢复写入无版本保护）。本轮 D01、D02 与冲突包重跑问题已修复并附字节证据，**仍待复审确认**；**F11 队列语义仍为部分完成，未关闭**。GUI、真实模型质量、操作时长、鸿蒙与独立介质仍未验收。
 
 ## 复审入口（按顺序）
 
-1. `docs/audit/ASTRA_PHASE_1_AUDIT.md` — 第一轮审计（原样保留）
-2. `docs/audit/ASTRA_PHASE_1_REAUDIT.md` — 第二轮复审（原样保留）
-3. `docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_3.md` — 第三轮复审（原样保留）
-4. `docs/audit/PHASE_1_FIX_ROUND_3.md` — **本轮 C01–C04**（先看这份）
-5. `docs/audit/PHASE_1_FIX_ROUND_2.md` — 第二轮 R1–R6
-6. `docs/audit/PHASE_1_FIX_REPORT.md` — 第一轮 F01–F12
-7. `PHASE_1_REVIEW.md` — 阶段评审（G1/G4 仍为「修复待复审」）
+1. `docs/audit/ASTRA_PHASE_1_AUDIT.md` — 第一轮（原样保留）
+2. `docs/audit/ASTRA_PHASE_1_REAUDIT.md` — 第二轮（原样保留）
+3. `docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_3.md` — 第三轮（原样保留）
+4. `docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_4.md` — 第四轮（原样保留）
+5. `docs/audit/PHASE_1_FIX_ROUND_4.md` — **本轮 D01/D02/冲突包重跑**（先看这份）
+6. `docs/audit/PHASE_1_FIX_ROUND_3.md`、`PHASE_1_FIX_ROUND_2.md`、`PHASE_1_FIX_REPORT.md` — 历轮
+7. `PHASE_1_REVIEW.md` — 阶段评审
 
-独立探针（三套均未改动）：
-`docs/audit/astra_boundary_tests.py`（A01–A14）、`docs/audit/astra_recheck_tests.py`（B01–B06）、`docs/audit/astra_round3_tests.py`（C01–C04）。
+独立探针（四套均未改动）：
+`astra_boundary_tests.py`（A01–A14）、`astra_recheck_tests.py`（B01–B06）、`astra_round3_tests.py`（C01–C04）、`astra_round4_tests.py`（D01/D02）。
 
 ## 本轮修改位置
 
 | 文件 | 关注点 |
 |---|---|
-| `services/vault_core.py` | `Journal`（schema v2、SHA 绑定、UUID、路径校验）；`recover_journals` / `_resolve_journal` / `_republish_through_gate`（C01、C02）；`active_journal_files` / `_archive_journal` / `TERMINAL_RECEIPT_STATES`（C03）；`write_conflict_bundle`（C01）；`relink` / `_apply_relink_bytes` / `approval_state` / `_assert_revoke_safe`（C04）；`propose` 复用状态修正（D01） |
-| `tests/test_audit_round3.py` | 24 项 C01–C04 + 加固 + D01 |
-| `tests/test_audit_round2.py` | R2 改为逐边界状态表；R5 改为断言「未发布陈旧决定」 |
-| `tests/test_lab.py` | F03 按 C04 语义拆分两条 |
-| `sandbox/r3_evidence.py` | 逐注入点证据（SHA + 状态） |
+| `services/vault_core.py` | `_resolve_journal`（删除前缀启发式）、`write_conflict_bundle`（按 SHA 追加版本）、`resolve_conflict`（显式裁决 + `expected` 绑定）、`_observe_extra`、终结状态继续吸收新版本 |
+| `tools/lab.py` | `validate` 增加 `unresolved_conflicts` |
+| `tests/test_audit_round4.py` | 14 项 D01/D02/D03/幂等/正面对照 |
+| `tests/test_audit_round2.py`、`tests/test_audit_round3.py` | 旧半写断言改为「冲突保全」语义 |
+| `sandbox/r4_evidence.py` | 逐案例字节/SHA 与版本清单证据 |
 
 ## 复验命令
 
@@ -33,64 +33,67 @@
 $env:PYTHONUTF8='1'
 cd E:\Work\Knowledge-OS\Knowledge-OS-Codex
 
-python -m unittest discover -s tests -v            # 期望 128 OK，0 跳过
-python tools/lab.py validate                       # 期望 passed, unfinished_journals 0
+python -m unittest discover -s tests -v            # 期望 142 OK，0 跳过
+python tools/lab.py validate                       # 期望 passed，unresolved_conflicts []
 python sandbox/verify_lab_delivery.py              # 期望 86 文件, ZIP SHA 相等, 语义通过
 python sandbox/verify_research.py                  # 期望 partial（Phase 0 基线）
 python docs/audit/astra_boundary_tests.py          # exit 0 = 执行完成
 python docs/audit/astra_recheck_tests.py           # exit 0 = 执行完成
 python docs/audit/astra_round3_tests.py            # exit 0 = 执行完成
-python sandbox/r3_evidence.py                      # 逐注入点 SHA/状态证据
-python sandbox/demo_e2e.py                         # 临时副本上的批准→改名→relink→撤销
+python docs/audit/astra_round4_tests.py            # exit 0 = 执行完成
+python sandbox/r4_evidence.py                      # 本轮字节/SHA 与版本清单证据
+python sandbox/r3_evidence.py                      # 第三轮证据（已按新语义更新）
 git diff --check -- . ':(exclude)G02_AI_KNOWLEDGE_DISCOVERY.md'
 ```
 
-定向复验：
+定向复验本轮两项 P0：
 
 ```powershell
-python -m unittest tests.test_audit_round3 -v                    # C01–C04 + 加固 + D01
-python -m unittest tests.test_audit_round3.C01UnknownVersionTests -v
-python -m unittest tests.test_audit_round3.C02ReplayGateTests -v
-python -m unittest tests.test_audit_round3.C03IdempotenceTests -v
-python -m unittest tests.test_audit_round3.C04RelinkRevokeTests -v
-python -m unittest tests.test_audit_round3.RecoveryEntryHardeningTests -v
-python -m unittest tests.test_audit_round2 -k R2 -k R5 -v        # 加强后的断言
+python -m unittest tests.test_audit_round4.D01PrefixHeuristicTests -v
+python -m unittest tests.test_audit_round4.D02RecoveryWriteBindingTests -v
+python -m unittest tests.test_audit_round4.D03ConflictBundleRerunTests -v
+python -m unittest tests.test_audit_round4.IdempotenceAndPositiveControlTests -v
+python -m unittest tests.test_audit_round4 -v      # 14 项
 ```
+
+## 第四轮探针读数如何解释
+
+| 探针 | 读数 | 解释 |
+|---|---|---|
+| `prefix` | `edit_preserved: true`，`conflicts: 1`，`recovered_from_journal: 0` | **D01 已关闭**：用户删短后的内容原样保留，三版本保全 |
+| `recovery_race` | `edit_preserved: false`，`conflict_snapshots: 0` | **探针测量方式所致**：该探针在「我们的笔记写入」被调用时才模拟编辑器保存。修复后冲突路径**不写笔记**，钩子不触发，磁盘上是探针自己先写的 `new[:8]`。真实场景下的覆盖风险由 `test_D02_*` 三项断言覆盖（编辑器真实落盘时字节完整保留） |
+| `conflict_snapshots` | 恒为 0 | 该指标统计 `current.bin`；本轮按复审建议改为哈希命名的 `versions/<sha>.bin`，不再存在 `current.bin`。版本保全以 `r4_evidence.txt` 的 `versions` 清单为准 |
 
 ## 需要重点挑战的假设
 
-1. **半写判定是启发式**：只把「空文件」或「目标版本的前缀」认作自身中断写；其余一律进入冲突。请构造「用户编辑恰好形成目标版本前缀」的场景评估风险。
-2. **归档目录即隔离**：`System/journal/archive/` 不被非递归 glob 扫到。请确认没有其他代码路径会扫到它。
-3. **未生效重放委托 `apply_receipt`**：该路径会再写一份自己的日志并删除。请确认嵌套不会残留。
-4. **`written_state` 作为撤销基线**：只在审批应用时写入，缺失时从 `decision` 推导。请检查推导是否等强。
-5. **`related` 按目标 ID 比对**：relink 造成的路径重写不算人工编辑。请构造「用户手工删掉一条链接」的场景，确认会被视为冲突。
-6. **v1 日志升级**：schema 升到 v2 后旧日志被隔离而非重放。请判断是否可接受。
-7. **`blocked_receipts`**：日志不可验证时阻断该回执的补发。请确认没有可绕过的窗口。
-8. **C03 探针输出**：本轮 C03 探针报 `VaultError: Note not found.`，原因是笔记内容被探针写成 `b'broken'` 后按 C01 要求原样保留，探针自身无法解析。请确认这是正确行为而非掩盖。
+1. **显式修复是唯一写回通道**：`resolve_conflict(journal_id, choice)` 需人工指定版本。请确认不经此入口时任何路径都不会写被判定为未知的笔记。
+2. **`expected` 覆盖是否完整**：`_apply_relink_bytes`、`apply_transaction`、`resolve_conflict` 三处写笔记都传 `expected`。请检查是否还有第四处。
+3. **`meta.current_sha` 语义**：`resolve_conflict` 以最后一次观察到的版本为绑定基准。若在冲突后又发生多次编辑，需要先再跑一次 `recover` 吸收最新版本。请评估该流程是否可接受。
+4. **归档 vs 活动目录**：冲突事务被归档后，重跑靠「把归档文件放回活动目录」才能再吸收新版本。这是测试构造方式；真实场景中若事件已终结，后续编辑不会进入冲突包，是否需要持续监视？
+5. **`v1` 旧日志**：仍被隔离而非重放。
+6. **`conflict` 回执吸收新版本的边界**：只在冲突包已存在时吸收，且只追加不发布。请确认不会因此复活已失效的审批。
 
-## 已知未关闭与未验证
+## 未关闭与未验证
 
 | 项 | 状态 |
 |---|---|
-| F11 审核队列语义 | **部分完成**（「待审核」「未处理」仍均筛 `pending`） |
-| 掉电耐久（fsync） | 未验证；仅证明进程中断可恢复 |
-| 冲突包的人工裁决流程 | 未实现自动合并，需人工 |
-| GUI（Bases/双链/Properties） | 未走查 |
-| 真实模型分类质量 | 未调用（无密钥） |
+| F11 审核队列语义 | **部分完成**，未关闭 |
+| 冲突的人工裁决（GUI/CLI） | 仅代码级入口，无用户界面 |
+| 掉电耐久（fsync） | 未验证 |
+| GUI / 真实编辑器并发 | 未验证（本轮为函数边界注入） |
+| 真实模型分类质量 | 未调用 |
 | 手机 / 鸿蒙 / 独立介质 | 未验证 |
 | 人工操作时长 | 未测量 |
 | 质量指标（留出集 2.5%） | 未达执行书门槛，Phase 1 验收阻断项 |
-| F04 路径替换窗口、F06 YAML 子集、F07/F08 边界 | 沿用既有未关闭标注 |
+| F04 路径替换窗口、F06 YAML 子集、F07 渲染、F08 路径黑名单 | 沿用既有未关闭标注 |
 
 ## 关闭依据
 
 | 项 | 级别 | 状态 | 依据 |
 |---|---|---|---|
-| C01 | P0 | 已修复待复审 | 四分类恢复；六类注入点 SHA 一致；冲突包保全三版本 |
-| C02 | P1 | 已修复待复审 | 未生效重放走同一门禁；四类失效场景均不发布 |
-| C03 | P1 | 已修复待复审 | 归档独立目录 + 状态闸门；连续三次恢复业务状态一致 |
-| C04 | P1 | 已修复待复审 | 基线不改写；人工分类保留；撤销明确拒绝并报字段 |
-| 恢复入口 | — | 已加固 | schema/UUID/SHA/路径/回执绑定；单项损坏隔离 |
-| D01 | 附带 | 已修复 | 撤销后可再次提议并批准 |
+| D01（C01 残余） | P0 | 已修复待复审 | 删除前缀启发式；空文件/前缀/第三版本一律冲突保全 |
+| D02（C01 残余） | P0 | 已修复待复审 | 冲突路径不写笔记；三处笔记写入均绑定 `expected` |
+| 冲突包重跑 | P1 | 已修复待复审 | 按 SHA 追加 `versions/<sha>.bin`；重跑保两个用户版本 + 原 + 拟写 |
+| C02–C04 | P1 | 保持已修复 | 四套探针复跑无回退 |
 
 最终以 Astra 复审为准。
