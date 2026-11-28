@@ -1252,6 +1252,60 @@ class Vault:
             raise BundleIncomplete(f'Conflict manifest could not be written: {exc}') from None
         return entry
 
+    def pending_observation_path(self, entry):
+        return Path(entry) / 'pending-observation.json'
+
+    def mark_pending_observation(self, entry, meta, latest, reason):
+        """Durable work item so a failed save of the newest version can be retried (E01-R).
+
+        The conflict may already be archived, so recovery needs its own durable
+        pointer; otherwise the newest version would have no independent copy and
+        no way to obtain one.
+        """
+        record = {'journal_id': meta.get('journal_id'), 'receipt_id': meta.get('receipt_id'),
+                  'note_id': meta.get('note_id'), 'note_relpath': meta['note_relpath'],
+                  'expected_sha': sha(latest) if latest is not None else None,
+                  'expected_bytes': len(latest) if latest is not None else None,
+                  'reason': reason, 'attempts': 1, 'created_at': now(), 'updated_at': now()}
+        try:
+            previous = json.loads(self.pending_observation_path(entry).read_text(encoding='utf-8'))
+            record['attempts'] = int(previous.get('attempts') or 0) + 1
+            record['created_at'] = previous.get('created_at') or record['created_at']
+        except (OSError, ValueError):
+            pass
+        try:
+            atomic_write(self.pending_observation_path(entry),
+                         (json.dumps(record, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        except OSError as exc:
+            raise BundleIncomplete(f'The pending-observation marker could not be written: {exc}') from None
+        return record
+
+    def reobserve_pending(self, entry):
+        """Re-read the note, persist the newest version, then rebind the manifest."""
+        entry = Path(entry)
+        marker_path = self.pending_observation_path(entry)
+        marker = json.loads(marker_path.read_text(encoding='utf-8'))
+        note_path = self.path(marker['note_relpath'])
+        if not note_path.exists():
+            raise BundleIncomplete('The note no longer exists; the pending version cannot be observed.')
+        latest = self.read_bytes(note_path)
+        meta_path = entry / 'meta.json'
+        if not meta_path.exists():
+            raise BundleIncomplete('The conflict manifest is missing; the pending version cannot be bound.')
+        meta = json.loads(meta_path.read_text(encoding='utf-8'))
+        # Verified write + manifest update; raises BundleIncomplete on failure, leaving
+        # the marker in place so the work item stays open and retryable.
+        self._observe_extra(entry, meta_path, meta, latest)
+        superseded = marker.get('expected_sha') not in (None, sha(latest))
+        try:
+            marker_path.unlink()
+        except OSError as exc:
+            raise BundleIncomplete(f'The pending marker could not be cleared: {exc}') from None
+        return {'observed_sha': sha(latest), 'observed_bytes': len(latest),
+                'expected_sha': marker.get('expected_sha'),
+                'expected_was_superseded': superseded,
+                'attempts': marker.get('attempts', 1)}
+
     def resolve_conflict(self, journal_id, choice):
         """Explicit, human-chosen repair of a conflict bundle (D01/D02).
 
@@ -1263,6 +1317,10 @@ class Vault:
         meta_path = entry / 'meta.json'
         if not meta_path.exists():
             raise VaultError('No conflict bundle for that journal.')
+        # A pending observation must be flushed first, otherwise the binding below
+        # is stale and the repair can never proceed (E01-R).
+        if self.pending_observation_path(entry).exists():
+            self.reobserve_pending(entry)
         meta = json.loads(meta_path.read_text(encoding='utf-8'))
         allowed = {'original': 'original', 'intended': 'intended', 'current': 'current'}
         if choice not in allowed:
@@ -1290,9 +1348,21 @@ class Vault:
             atomic_write(note_path, data, expected=current)
         except VaultError:
             latest = note_path.read_bytes() if note_path.exists() else None
-            self._observe_extra(entry, meta_path, meta, latest)
-            raise VaultError('The note was edited again during repair; the newest version '
-                             'was kept and preserved in the conflict bundle.') from None
+            # Record the work item BEFORE trying to store the copy: the conflict is
+            # already archived, so a durable pointer is the only way to retry (E01-R).
+            self.mark_pending_observation(entry, meta, latest,
+                                          'repair aborted by a newer editor save')
+            try:
+                self._observe_extra(entry, meta_path, meta, latest)
+                pending = self.pending_observation_path(entry)
+                if pending.exists():
+                    pending.unlink()
+                raise VaultError('The note was edited again during repair; the newest version '
+                                 'was kept and preserved in the conflict bundle.') from None
+            except BundleIncomplete as exc:
+                raise VaultError('The note was edited again during repair and the newest version '
+                                 f'could not be saved yet ({exc}). It stays on disk and is queued '
+                                 'for the next recovery; run recovery to finish preserving it.') from None
 
         record = {'journal_id': journal_id, 'choice': role, 'restored_sha': chosen['sha'],
                   'replaced_sha': sha(current), 'at': now()}
@@ -1351,7 +1421,7 @@ class Vault:
         """
         report = {'completed': 0, 'reapplied': 0, 'recovered_from_journal': 0,
                   'conflicts': 0, 'quarantined': [], 'skipped_terminal': 0,
-                  'incomplete': [], 'blocked_receipts': []}
+                  'incomplete': [], 'reobserved': 0, 'blocked_receipts': []}
         for journal_path in self.active_journal_files():
             try:
                 journal = Journal.load(journal_path)
@@ -1369,7 +1439,24 @@ class Vault:
                 self._resolve_journal(journal, journal_path, note_path, receipt, receipt_path, report)
             except (VaultError, OSError) as exc:
                 report['quarantined'].append({'file': journal_path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:120]}'})
+        # Queued version copies from a failed manual repair (E01-R).
+        report['reobserved'] += self._reobserve_pending_items(report)
         return report
+
+    def _reobserve_pending_items(self, report):
+        """Finish version copies that a failed repair could not persist (E01-R)."""
+        root = self.conflict_root()
+        if not root.exists():
+            return 0
+        done = 0
+        for marker in sorted(root.glob('*/pending-observation.json')):
+            try:
+                self.reobserve_pending(marker.parent)
+                done += 1
+            except (VaultError, OSError) as exc:
+                report['incomplete'].append({'journal': marker.parent.name,
+                                             'reason': f'pending observation: {str(exc)[:120]}'})
+        return done
 
     @staticmethod
     def _lenient_receipt_id(journal_path):
@@ -1611,7 +1698,7 @@ class Vault:
             return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0,
                     'quarantined': quarantined, 'conflicts': journals['conflicts'],
                     'skipped_terminal': journals['skipped_terminal'],
-                    'incomplete': journals['incomplete'],
+                    'incomplete': journals['incomplete'], 'reobserved': journals['reobserved'],
                     'journals_completed': journals['completed'],
                     'journals_reapplied': journals['reapplied'],
                     'recovered_from_journal': journals['recovered_from_journal']}
@@ -1654,7 +1741,7 @@ class Vault:
         return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale,
                 'quarantined': quarantined, 'conflicts': journals['conflicts'],
                 'skipped_terminal': journals['skipped_terminal'],
-                'incomplete': journals['incomplete'],
+                'incomplete': journals['incomplete'], 'reobserved': journals['reobserved'],
                 'journals_completed': journals['completed'],
                 'journals_reapplied': journals['reapplied'],
                 'recovered_from_journal': journals['recovered_from_journal']}
