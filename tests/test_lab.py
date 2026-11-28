@@ -104,11 +104,92 @@ class LabTests(unittest.TestCase):
         other.mkdir()
         with self.assertRaises(VaultError):
             Vault(other)
-        note_id, _ = self.capture('Synthetic private example')
-        private = self.vault.find(note_id)
-        private['meta']['privacy'] = 'private'
-        private['path'].write_bytes(write_document(private, private['meta']))
-        self.assertEqual(main(['--vault', str(self.path), 'propose', note_id, '--send']), 2)
+
+    def test_remote_gate_refuses_non_synthetic_note_before_any_request(self):
+        from services.remote_gate import RemoteGate
+        note_id, note = self.capture('Synthetic private example')
+        note['meta']['privacy'] = 'private'
+        note['path'].write_bytes(write_document(note, note['meta']))
+        calls = []
+        client = type('Client', (), {'ask': lambda self, *a, **k: calls.append(1) or {'answer': '{}'}})()
+        gate = RemoteGate(self.vault)
+        with self.assertRaisesRegex(VaultError, 'not synthetic'):
+            gate.build(self.vault.find(note_id), self.vault.candidates(note_id), [])
+        self.assertEqual(calls, [])
+
+    def test_remote_gate_checks_every_candidate_not_only_the_note(self):
+        from services.remote_gate import RemoteGate
+        note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
+        target = '272b8da7-f6a4-4e96-acb2-869e92df1ade'
+        candidate = self.vault.find(target)
+        candidate['meta']['privacy'] = 'private'
+        candidate['path'].write_bytes(write_document(candidate, candidate['meta']))
+        with self.assertRaisesRegex(VaultError, 'candidate is not synthetic'):
+            RemoteGate(self.vault).build(self.vault.find(note_id), self.vault.candidates(note_id), [target])
+
+    def test_remote_gate_payload_has_no_paths_or_file_names(self):
+        from services.remote_gate import RemoteGate
+        note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
+        payload, sent = RemoteGate(self.vault).build(self.vault.find(note_id), self.vault.candidates(note_id),
+                                                     self.vault.recall('为什么一家店盈利却没钱发工资？', note_id))
+        text = json.dumps(payload, ensure_ascii=False)
+        for forbidden in ('\\', '.md', 'Knowledge-OS-Lab', 'E:', 'Inbox', 'Notes/'):
+            self.assertNotIn(forbidden, text)
+        self.assertTrue(all(c['excerpt'] for c in payload['candidates']))
+
+    def test_remote_model_can_only_narrow_local_candidates(self):
+        from services.remote_gate import merge_remote
+        note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
+        proposal = self.vault.propose(note_id)
+        fake = {'type': 'question', 'statement_kind': 'question', 'domain_ids': ['D07'], 'approved_topic_ids': ['T-0006'],
+                'verification': 'unverified',
+                'links': [{'target_id': '00000000-0000-4000-8000-000000000000', 'relation': 'related', 'reason': '捏造'},
+                          {'target_id': '272b8da7-f6a4-4e96-acb2-869e92df1ade', 'relation': 'example_of', 'reason': '零售案例'}]}
+        merged = merge_remote(proposal, json.dumps(fake), set(proposal['candidate_revisions']), self.vault.registry)
+        self.assertEqual([l['target_id'] for l in merged['links']], ['272b8da7-f6a4-4e96-acb2-869e92df1ade'])
+        self.assertEqual(merged['domain_ids'], ['D07'])
+
+    def test_remote_model_cannot_raise_verification(self):
+        from services.remote_gate import merge_remote
+        note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
+        proposal = self.vault.propose(note_id)
+        fake = {'type': 'question', 'statement_kind': 'question', 'domain_ids': [], 'approved_topic_ids': [],
+                'verification': 'supported', 'links': []}
+        with self.assertRaises(VaultError):
+            merge_remote(proposal, json.dumps(fake), set(proposal['candidate_revisions']), self.vault.registry)
+
+    def test_remote_failure_keeps_local_proposal(self):
+        note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
+        class Failing:
+            def ask(self, *a, **k):
+                raise RuntimeError('HTTP 502; upstream')
+        proposal = self.vault.propose(note_id, (Failing(), 'mock'))
+        self.assertEqual(proposal['remote_status'], 'failed')
+        self.assertEqual(proposal['model_id'], 'local-controlled-rules-v1')
+        self.assertEqual(proposal['response']['domain_ids'], ['D07'])
+
+    def test_defer_reopen_and_revoke(self):
+        note_id, note = self.capture('为什么一家店盈利却没钱发工资？')
+        before = note['body']
+        proposal = self.vault.propose(note_id)
+        self.vault.defer(note_id, proposal['proposal_id'])
+        with self.assertRaisesRegex(VaultError, 'Stale proposal|not.*pending'):
+            self.vault.approve(note_id, proposal_id=proposal['proposal_id'])
+        reopened = self.vault.reopen(note_id)
+        self.assertNotEqual(reopened['proposal_id'], proposal['proposal_id'])
+        receipt = self.vault.approve(note_id, proposal_id=reopened['proposal_id'])
+        self.assertEqual(self.vault.find(note_id)['meta']['review_ref'], receipt)
+        revoke_receipt = self.vault.revoke(note_id, '误批准')
+        after = self.vault.find(note_id)
+        self.assertEqual(after['body'], before)
+        self.assertEqual(after['meta']['ai_status'], 'pending')
+        self.assertEqual(after['meta']['related'], [])
+        self.assertIsNone(after['meta'].get('review_ref'))
+        original = json.loads((self.path / 'Receipts' / (receipt + '.json')).read_text(encoding='utf-8'))
+        self.assertEqual(original['status'], 'revoked')
+        self.assertEqual(original['revoked_by'], revoke_receipt)
+        self.assertEqual(self.vault.recover()['replayed_orphaned_receipts'], 0)
+        self.assertEqual(self.vault.propose(note_id)['status'], 'pending')
 
     def test_invalid_ids_and_cli_approval_confirmation(self):
         with self.assertRaises(VaultError):

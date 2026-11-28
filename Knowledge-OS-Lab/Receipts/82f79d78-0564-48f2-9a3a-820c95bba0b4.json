@@ -1,0 +1,73 @@
+{
+  "receipt_version": 2,
+  "receipt_id": "82f79d78-0564-48f2-9a3a-820c95bba0b4",
+  "note_id": "68e20fee-bfd5-43e2-a5d4-03b1947417db",
+  "proposal_id": "514176a7-2ae7-4195-92ba-f33cd77b5f90",
+  "approved_at": "2026-11-28T02:58:16Z",
+  "action": "approve_selected",
+  "source_revision": "aed20b35cc95225c9cd45b481e20bc220e255e3c52d599365425bdbe13cc67b3",
+  "proposal_snapshot": {
+    "envelope_version": 1,
+    "proposal_id": "514176a7-2ae7-4195-92ba-f33cd77b5f90",
+    "note_id": "68e20fee-bfd5-43e2-a5d4-03b1947417db",
+    "input_hash": "44c29fb7ebccb73a1a1c640cefe140c128afd81f69f6c4a9c1b0b47dbd2dcb9d",
+    "source_revision": "aed20b35cc95225c9cd45b481e20bc220e255e3c52d599365425bdbe13cc67b3",
+    "vocab_version": "1.0.0",
+    "privacy": "synthetic",
+    "model_id": "local-controlled-rules-v1",
+    "generated_at": "2026-11-28T02:58:15Z",
+    "candidate_revisions": {
+      "272b8da7-f6a4-4e96-acb2-869e92df1ade": "dd3eee2f98117c2b7d488dccb89f0ed0d93f0a983286bab504e7c31ef8cd4324"
+    },
+    "response": {
+      "suggested_title": "为什么一家店盈利却没钱发工资？",
+      "type": "question",
+      "statement_kind": "question",
+      "domain_ids": [
+        "D07"
+      ],
+      "approved_topic_ids": [
+        "T-0006"
+      ],
+      "topic_suggestions": [],
+      "verification": "unverified",
+      "links": [
+        {
+          "target_id": "272b8da7-f6a4-4e96-acb2-869e92df1ade",
+          "relation": "related",
+          "reason": "命中受控主题或概念别名，请核对实际语境。"
+        }
+      ]
+    },
+    "status": "pending",
+    "remote_status": "not_requested"
+  },
+  "status": "applied",
+  "previous_state": {
+    "statement_kind": null,
+    "related": [],
+    "ai_status": "pending",
+    "domains": [],
+    "topics": [],
+    "type": "idea"
+  },
+  "decision": {
+    "type": "question",
+    "statement_kind": "question",
+    "domains": [
+      "D07"
+    ],
+    "topics": [
+      "T-0006"
+    ],
+    "verification": "unverified",
+    "links": [
+      {
+        "target_id": "272b8da7-f6a4-4e96-acb2-869e92df1ade",
+        "relation": "related",
+        "reason": "命中受控主题或概念别名，请核对实际语境。"
+      }
+    ],
+    "reject_reason": null
+  }
+}

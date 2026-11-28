@@ -1,0 +1,19 @@
+{
+  "filters": {
+    "and": [
+      "file.folder == \"Notes\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "概念卡",
+      "groupBy": "domains",
+      "order": [
+        "file.name",
+        "type",
+        "understanding"
+      ]
+    }
+  ]
+}

@@ -7,14 +7,67 @@
   "views": [
     {
       "type": "table",
-      "name": "全部捕获",
+      "name": "时间流",
+      "order": [
+        "file.name",
+        "ai_status",
+        "created"
+      ],
+      "sort": [
+        "-created"
+      ]
+    },
+    {
+      "type": "table",
+      "name": "未处理",
+      "filters": {
+        "and": [
+          "ai_status == \"pending\""
+        ]
+      },
+      "order": [
+        "file.name",
+        "created"
+      ]
+    },
+    {
+      "type": "table",
+      "name": "待审核",
+      "filters": {
+        "and": [
+          "ai_status == \"review\""
+        ]
+      },
+      "order": [
+        "file.name",
+        "domains",
+        "created"
+      ]
+    },
+    {
+      "type": "table",
+      "name": "已批准",
+      "filters": {
+        "and": [
+          "ai_status == \"approved\""
+        ]
+      },
+      "order": [
+        "file.name",
+        "domains",
+        "topics",
+        "created"
+      ]
+    },
+    {
+      "type": "table",
+      "name": "分类浏览",
+      "groupBy": "domains",
       "order": [
         "file.name",
         "type",
-        "domains",
         "topics",
-        "ai_status",
-        "created"
+        "verification"
       ]
     }
   ]

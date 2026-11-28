@@ -1,6 +1,7 @@
 {
   "filters": {
-    "or": [
+    "and": [
+      "file.folder == \"Notes\"",
       "ai_status == \"approved\""
     ]
   },

@@ -267,11 +267,11 @@ class Vault:
                     scores[note_id] = max(scores.get(note_id, 0), sum(len(x) for x in matched))
         return [note_id for note_id, _ in sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))[:5]]
 
-    def propose(self, note_id):
+    def propose(self, note_id, remote=None):
         with self.locked():
-            return self._propose(note_id)
+            return self._propose(note_id, remote)
 
-    def _propose(self, note_id):
+    def _propose(self, note_id, remote=None):
         note = self.find(note_id)
         if note['meta'].get('review_ref'):
             return {'proposal_id': None, 'note_id': note_id, 'status': 'already_published',
@@ -299,22 +299,124 @@ class Vault:
                     'approved_topic_ids': topics, 'topic_suggestions': [], 'verification': 'unverified',
                     'links': [{'target_id': target, 'relation': 'related', 'reason': '命中受控主题或概念别名，请核对实际语境。'} for target in recalled]}
         validate_response(response, allowed, self.registry)
+        model_id = 'local-controlled-rules-v1'
+        remote_status = 'not_requested'
+        if remote is not None:
+            # Remote is a second stage: it can only narrow what local rules found.
+            from services.remote_gate import RemoteGate, ask_remote, merge_remote
+            client, model = remote
+            payload, sent_ids = RemoteGate(self).build(note, candidates, recalled)
+            try:
+                answer = ask_remote(client, model, payload)
+            except Exception as exc:  # gateway errors are safe strings; keep local proposal
+                remote_status = 'failed'
+                proposal = self._write_proposal(note_id, note, allowed, response, model_id, remote_status, str(exc)[:200])
+                return proposal
+            try:
+                response = merge_remote({'response': response}, answer['answer'], allowed, self.registry)
+                model_id = model
+                remote_status = 'applied'
+            except VaultError as exc:
+                remote_status = 'rejected_by_contract'
+                response = self._local_response(raw, kind, statement, title, domains, topics, recalled)
+                model_id = 'local-controlled-rules-v1'
+        proposal = self._write_proposal(note_id, note, allowed, response, model_id, remote_status)
+        return proposal
+
+    @staticmethod
+    def _local_response(raw, kind, statement, title, domains, topics, recalled):
+        return {'suggested_title': title, 'type': kind, 'statement_kind': statement, 'domain_ids': domains,
+                'approved_topic_ids': topics, 'topic_suggestions': [], 'verification': 'unverified',
+                'links': [{'target_id': target, 'relation': 'related', 'reason': '命中受控主题或概念别名，请核对实际语境。'} for target in recalled]}
+
+    def _write_proposal(self, note_id, note, allowed, response, model_id, remote_status, error=None):
+        validate_response(response, allowed, self.registry)
         proposal = {'envelope_version': 1, 'proposal_id': str(uuid.uuid4()), 'note_id': note_id,
                     'input_hash': sha(note['body']), 'source_revision': sha(note['bytes']),
-                    'vocab_version': self.registry['vocab_version'], 'privacy': note['meta']['privacy'], 'model_id': 'local-controlled-rules-v1',
-                    'generated_at': now(), 'candidate_revisions': allowed, 'response': response, 'status': 'pending'}
+                    'vocab_version': self.registry['vocab_version'], 'privacy': note['meta']['privacy'], 'model_id': model_id,
+                    'generated_at': now(), 'candidate_revisions': allowed, 'response': response, 'status': 'pending',
+                    'remote_status': remote_status}
+        if error:
+            proposal['remote_error'] = error
         target = self.path(f'Reviews/{note_id}.json')
         target.parent.mkdir(exist_ok=True)
         if target.exists():
             previous = json.loads(target.read_text(encoding='utf-8'))
-            if previous.get('status') == 'consumed':
+            if previous.get('status') == 'consumed' and self.find(note_id)['meta'].get('review_ref'):
                 raise VaultError('Proposal was already consumed; the note is published.')
-            if previous.get('source_revision') == proposal['source_revision'] and previous.get('candidate_revisions') == allowed:
+            if (previous.get('source_revision') == proposal['source_revision'] and previous.get('candidate_revisions') == allowed
+                    and previous.get('model_id') == model_id):
                 proposal['proposal_id'] = previous['proposal_id']
                 proposal['generated_at'] = previous['generated_at']
         target.write_text(json.dumps(proposal, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         self.path(f'Reviews/{note_id}.md').write_text(self.review_markdown(note_id), encoding='utf-8')
         return proposal
+
+    def defer(self, note_id, proposal_id):
+        """W05 '稍后': keep the proposal, change nothing on the note."""
+        with self.locked():
+            path = self.path(f'Reviews/{note_id}.json')
+            proposal = json.loads(path.read_text(encoding='utf-8'))
+            if proposal.get('status') != 'pending' or proposal.get('proposal_id') != proposal_id:
+                raise VaultError('Only the current pending proposal can be deferred.')
+            proposal['status'] = 'deferred'
+            atomic_write(path, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            self.path(f'Reviews/{note_id}.md').write_text(self.review_markdown(note_id), encoding='utf-8')
+            return {'status': 'deferred', 'proposal_id': proposal_id}
+
+    def reopen(self, note_id):
+        """Re-activate a deferred proposal after it has been re-read."""
+        with self.locked():
+            path = self.path(f'Reviews/{note_id}.json')
+            proposal = json.loads(path.read_text(encoding='utf-8'))
+            if proposal.get('status') != 'deferred':
+                raise VaultError('Only a deferred proposal can be reopened.')
+            note = self.find(note_id)
+            if proposal.get('source_revision') != sha(note['bytes']) or proposal.get('privacy') != note['meta']['privacy']:
+                raise VaultError('The note changed while deferred; generate a new proposal.')
+            proposal['status'] = 'pending'
+            proposal['proposal_id'] = str(uuid.uuid4())
+            proposal['generated_at'] = now()
+            atomic_write(path, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            self.path(f'Reviews/{note_id}.md').write_text(self.review_markdown(note_id), encoding='utf-8')
+            return {'status': 'pending', 'proposal_id': proposal['proposal_id']}
+
+    def revoke(self, note_id, reason):
+        """W05 '撤销': append a new receipt that restores the pre-approval state."""
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 160:
+            raise VaultError('Revocation requires a reason of 1-160 characters.')
+        with self.locked():
+            note = self.find(note_id)
+            original_id = note['meta'].get('review_ref')
+            if not original_id:
+                raise VaultError('Nothing to revoke: the note has no applied receipt.')
+            original_path = self.path(f'Receipts/{original_id}.json')
+            original = json.loads(original_path.read_text(encoding='utf-8'))
+            if original.get('status') != 'applied':
+                raise VaultError('Only an applied receipt can be revoked.')
+            previous = original.get('previous_state') or {}
+            decision = {'type': previous.get('type') or 'idea', 'statement_kind': previous.get('statement_kind') or 'unspecified',
+                        'domains': list(previous.get('domains') or []), 'topics': list(previous.get('topics') or []),
+                        'verification': 'unverified', 'links': [], 'reject_reason': reason}
+            meta = dict(note['meta'])
+            meta.update({'type': decision['type'], 'statement_kind': decision['statement_kind'],
+                         'domains': decision['domains'], 'topics': decision['topics'], 'related': [],
+                         'ai_status': 'pending', 'review_ref': None})
+            meta.pop('review_ref')
+            data = write_document(note, meta)
+            validate_note(read_note_bytes(data, note['path']), self.registry)
+            receipt = {'receipt_version': 2, 'receipt_id': str(uuid.uuid4()), 'note_id': note_id,
+                       'proposal_id': original.get('proposal_id'), 'approved_at': now(), 'action': 'revoke',
+                       'revokes': original_id, 'source_revision': sha(note['bytes']), 'proposal_snapshot': original.get('proposal_snapshot'),
+                       'status': 'applied', 'previous_state': {k: note['meta'].get(k) for k in APPROVAL_FIELDS - {'review_ref'}},
+                       'decision': decision}
+            receipt_path = self.path(f'Receipts/{receipt["receipt_id"]}.json')
+            receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            atomic_write(note['path'], data, note['bytes'])
+            original['status'] = 'revoked'
+            original['revoked_by'] = receipt['receipt_id']
+            atomic_write(original_path, (json.dumps(original, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            return receipt['receipt_id']
 
     def _approve(self, note_id, accepted=None, reject_reason=None, proposal_id=None):
         proposal_path = self.path(f'Reviews/{note_id}.json')

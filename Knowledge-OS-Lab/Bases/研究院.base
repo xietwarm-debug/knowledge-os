@@ -1,0 +1,19 @@
+{
+  "filters": {
+    "and": [
+      "type == \"research\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "研究课题",
+      "order": [
+        "file.name",
+        "domains",
+        "verification",
+        "created"
+      ]
+    }
+  ]
+}

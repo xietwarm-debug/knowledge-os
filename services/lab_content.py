@@ -27,6 +27,36 @@ def note_id(title):
     return str(UUID(bytes=bytes([*value.bytes[:6], 0x40 | (value.bytes[6] & 0x0f), 0x80 | (value.bytes[7] & 0x3f), *value.bytes[8:]])))
 
 
+# 12 cross-domain synthetic captures. Each maps to a different domain mix.
+DEMO_CAPTURES = [
+    ('盈利却没有现金的问题', '为什么一家店盈利却没钱发工资？', 'question'),
+    ('画作《冷链》的配色', '展览上的“冷链”是画作标题，我想记录灰蓝配色。', 'idea'),
+    ('储能投资问题', '峰谷电价变化会改变储能投资回报吗？', 'question'),
+    ('排队论与门诊等待', '用排队论模型能描述三甲医院门诊的等待时长吗？', 'question'),
+    ('食品加工中的水分活度', '饼干受潮变软是不是因为水分活度升高了？', 'question'),
+    ('建筑遗产的颜料变色', '敦煌壁画里的铅丹颜料为什么会变黑？', 'question'),
+    ('程序化生成的关卡设计', '用噪声函数生成地形关卡时，怎样保证可通行性？', 'idea'),
+    ('方言词汇的记录', '家乡话里把“膝盖”叫“波棱盖”，想记下来。', 'idea'),
+    ('疫苗犹豫的传播', '为什么疫苗犹豫会在特定社区里聚集出现？', 'question'),
+    ('编队保持中的通信拓扑', '无人机编队换拓扑时，通信延迟怎样影响稳定性？', 'question'),
+    ('雨水的花园利用', '小区雨水花园在暴雨时真的能减轻积水吗？', 'question'),
+    ('版本控制里的分支策略', '团队从 Git Flow 换成 Trunk-Based 后部署频率有什么变化？', 'question'),
+]
+
+SOURCE_CARDS = [
+    ('合成论文·水分活度综述', '- **作品 ID**：`work-lab-wateractivity`\n- **资产 ID**：`asset-lab-wateractivity-pdf`\n- **逻辑位置**：`{papers_lab}/water-activity-review.pdf`\n- **原件状态**：仅桌面虚拟路径，**本机无此文件，不可打开**\n- **可用性**：手机端不可打开原件；本卡摘录可离线阅读\n\n## 虚拟页码锚点\n\n`p.42`：此处为演示页码，不是已核实引文。原文讨论水分活度与微生物生长的关系。\n', 'D06;D03'),
+    ('合成课程·交通流模拟', '- **作品 ID**：`work-lab-traffic`\n- **资产 ID**：`asset-lab-traffic-video`\n- **逻辑位置**：`{courses_lab}/traffic/02.mp4`\n- **原件状态**：仅桌面虚拟路径，**本机无此文件，不可打开**\n- **可用性**：手机端不可打开原件；本卡摘录可离线阅读\n\n## 虚拟时间戳锚点\n\n`ep.02@00:17:08-00:18:22`：此处为演示时间戳，不是已核实课程证据。\n', 'D04;D02'),
+]
+
+TEMPLATES = [
+    ('idea', '灵感模板', '随手记。'),
+    ('idea', '小知识模板', '记一条小知识或观察。分类成功不代表已核实；核实状态由你手动改。'),
+    ('question', '提问模板', '写下一个想回答的问题。'),
+    ('concept', '概念模板', '用自己的话解释一个概念。'),
+    ('source', '来源模板', '精读后为外部资料建卡；原件留在库外，只记逻辑位置和摘录。'),
+]
+
+
 def metadata(note_id_value, kind, domains='', topics='', source='synthetic'):
     return {'id':note_id_value, 'schema_version':1, 'created':'2026-11-27T12:00:00Z', 'type':kind,
             'domains':domains.split(';') if domains else [], 'topics':topics.split(';') if topics else [],
@@ -65,15 +95,25 @@ def build(destination):
         meta['aliases'] = aliases
         path = destination / 'Notes' / (meta['id']+'.md')
         path.write_bytes(write_document({'newline':b'\n','body':(f'# {title}\n\n{text}\n\n## 我的理解\n\n这是供实验的合成说明，不代表已核实的事实。\n').encode('utf-8')},meta))
-    write_note(destination,'Inbox','盈利却没有现金的问题','为什么一家店盈利却没钱发工资？\n','idea')
-    write_note(destination,'Inbox','画作《冷链》的配色','展览上的“冷链”是画作标题，我想记录灰蓝配色。\n','idea')
-    write_note(destination,'Inbox','储能投资问题','峰谷电价变化会改变储能投资回报吗？\n','idea')
-    write_note(destination,'Sources','合成课程·交通流示例','- **作品 ID**：`work-lab-traffic`\n- **资产 ID**：`asset-lab-traffic`\n- **逻辑位置**：`{courses_lab}/traffic/02.mp4`\n- **可用性**：仅用于说明位置映射，没有实际视频文件。\n\n## 合成摘录\n\n`00:17:08`：此处为演示时间戳，不是已核实课程证据。\n','source','D02;D04')
+    # --- 12+ cross-domain demo captures (execution book §7.5) ---
+    for title, body, kind in DEMO_CAPTURES:
+        write_note(destination, 'Inbox', title, body + '\n', kind)
+    # --- two synthetic source cards: virtual PDF page + virtual course timestamp (§1 P0) ---
+    for title, body, domains in SOURCE_CARDS:
+        write_note(destination, 'Sources', title, body, 'source', domains)
     bases = {
-      '审核队列.base': {'filters':{'or':["ai_status == \"pending\"", "ai_status == \"review\""]},'views':[{'type':'table','name':'待审核灵感','order':['file.name','type','domains','ai_status','created']}]},
-      '灵感宇宙.base': {'filters':{'and':['file.folder == "Inbox"']},'views':[{'type':'table','name':'全部捕获','order':['file.name','type','domains','topics','ai_status','created']}]},
-      '世界地图.base': {'filters':{'or':['ai_status == "approved"']},'views':[{'type':'table','name':'已批准知识','groupBy':'domains','order':['file.name','type','domains','topics','verification']}]},
-      '数字图书馆.base': {'filters':{'and':['type == "source"']},'views':[{'type':'table','name':'来源卡','order':['file.name','domains','source_kind','verification','created']}]}
+      '审核队列.base': {'filters':{'and':['file.folder == "Inbox"', "ai_status != \"approved\""]},'views':[{'type':'table','name':'待审核','order':['file.name','type','domains','ai_status','created']}]},
+      '灵感宇宙.base': {'filters':{'and':['file.folder == "Inbox"']},'views':[
+          {'type':'table','name':'时间流','order':['file.name','ai_status','created'],'sort':['-created']},
+          {'type':'table','name':'未处理','filters':{'and':["ai_status == \"pending\""]},'order':['file.name','created']},
+          {'type':'table','name':'待审核','filters':{'and':["ai_status == \"review\""]},'order':['file.name','domains','created']},
+          {'type':'table','name':'已批准','filters':{'and':["ai_status == \"approved\""]},'order':['file.name','domains','topics','created']},
+          {'type':'table','name':'分类浏览','groupBy':'domains','order':['file.name','type','topics','verification']}]},
+      '世界地图.base': {'filters':{'and':['file.folder == "Notes"', "ai_status == \"approved\""]},'views':[{'type':'table','name':'已批准知识','groupBy':'domains','order':['file.name','type','domains','topics','verification']}]},
+      '数字图书馆.base': {'filters':{'and':['type == "source"']},'views':[{'type':'table','name':'来源卡','order':['file.name','domains','source_kind','verification','created']}]},
+      '第二大脑.base': {'filters':{'and':['file.folder == "Notes"']},'views':[{'type':'table','name':'概念卡','groupBy':'domains','order':['file.name','type','understanding']}]},
+      '研究院.base': {'filters':{'and':["type == \"research\""]},'views':[{'type':'table','name':'研究课题','order':['file.name','domains','verification','created']}]},
+      '学习中心.base': {'filters':{'and':["type == \"question\""]},'views':[{'type':'table','name':'待解答问题','order':['file.name','domains','verification','created']}]}
     }
     for name, obj in bases.items():
         (destination / 'Bases' / name).write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
@@ -98,14 +138,17 @@ privacy: synthetic
 
 本页是世界地图入口，不复制知识正文。打开下方视图查看当前领域的已批准记录；同一笔记可属于多个领域。
 
-![[../Bases/{domain}.base]]
+![[../Bases/{domain}.base])
 '''
+        content = content.replace('![[../Bases/' + domain + '.base])', '![[../Bases/' + domain + '.base]]')
         (destination / 'Bases' / f'{domain}.base').write_text(json.dumps({'filters':{'and':[f'domains.contains("{domain}")','ai_status == "approved"']},'views':[{'type':'table','name':name,'order':['file.name','type','topics','verification']} ]},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         (destination / 'World' / f'{domain}-{name}.md').write_text(content,encoding='utf-8')
-    (destination / 'System/Templates/灵感模板.md').write_text('''---
+    # --- five note templates (execution book §1 P0 "五类笔记模板") ---
+    for kind, label, hint in TEMPLATES:
+        (destination / f'System/Templates/{label}.md').write_text(f'''---
 schema_version: 1
 created: "{{date}}T{{time}}Z"
-type: idea
+type: {kind}
 domains: []
 topics: []
 source_kind: personal
@@ -114,48 +157,80 @@ understanding: not_assessed
 ai_status: pending
 privacy: private
 ---
-在这里只写原话。id 由捕获工具生成，不要手填。分类与链接由桌面工具生成建议，人工审核后发布。
+{hint}
+
+id 由捕获工具生成，不要手填。只写原话；分类与链接由桌面工具生成建议，人工审核后发布。
 ''',encoding='utf-8')
     (destination / 'World/世界地图.md').write_text('# 世界地图\n\n十二个领域是多归属探索入口，同一实体只有一份权威笔记。\n\n'+ '\n'.join(f'- [[{d}-{n}|{d} · {n}]]' for d,n in zip([f'D{i:02}' for i in range(1,13)],DOMAIN_NAMES))+'\n\n![[../Bases/世界地图.base]]\n',encoding='utf-8')
-    (destination / 'Dashboards/灵感宇宙.md').write_text('# 灵感宇宙\n\n先保存原话，不选分类。待审记录保留原文，拒绝建议不会丢失内容。\n\n![[../Bases/灵感宇宙.base]]\n',encoding='utf-8')
-    (destination / 'Dashboards/审核中心.md').write_text('# 审核中心\n\n使用工程目录的 `python tools/lab.py propose <UUID>` 生成建议，阅读输出后用 `review <UUID> --yes` 批准；`--accept <目标UUID>` 可只接受部分链接，`--reject-links "原因"` 可拒绝全部链接。\n\n![[../Bases/审核队列.base]]\n\n> 模型与规则只提供建议；发布前会重验原文和候选版本。没有客户端内一键审批插件。\n',encoding='utf-8')
-    (destination / 'Dashboards/数字图书馆.md').write_text('# 数字图书馆\n\n原件留在库外；只有精读或引用的资料生成来源卡。这里展示合成资产映射，不包含真实私人文件。\n\n![[../Bases/数字图书馆.base]]\n',encoding='utf-8')
+    (destination / 'Dashboards/灵感宇宙.md').write_text('# 灵感宇宙\n\n先保存原话，不选分类。待审记录保留原文，拒绝建议不会丢失内容。\n\n## 时间流\n\n![[../Bases/灵感宇宙.base]]\n\n> 同一个 `.base` 文件里有五个视图：时间流、未处理、待审核、已批准、分类浏览。在 Obsidian 中点击视图名切换。\n',encoding='utf-8')
+    (destination / 'Dashboards/审核中心.md').write_text('# 审核中心\n\n逐条流程：`propose` 生成建议 → 在 `Reviews/` 打开建议页阅读 → 用页面上的 `--proposal` 命令批准 / 部分批准 / 拒绝链接 / 稍后。已批准的可以 `revoke` 撤销，原文不变。\n\n![[../Bases/审核队列.base]]\n\n> 模型与规则只提供建议；发布前会重验原文、候选、词表与隐私状态。\n',encoding='utf-8')
+    (destination / 'Dashboards/数字图书馆.md').write_text('# 数字图书馆\n\n原件留在库外；只有精读或引用的资料生成来源卡。这里有两张合成来源卡（虚拟 PDF 页码、虚拟课程时间戳），不包含真实文件。\n\n![[../Bases/数字图书馆.base]]\n',encoding='utf-8')
+    (destination / 'Dashboards/第二大脑.md').write_text('# 第二大脑\n\n个人理解与概念卡。AI 建议不会写进“我的理解”，`understanding` 只由本人填写。\n\n![[../Bases/第二大脑.base]]\n',encoding='utf-8')
+    (destination / 'Dashboards/研究院.md').write_text('# 个人研究院\n\n问题、假设、证据与反证。当前只有导航与空视图，不扩展全套业务。\n\n![[../Bases/研究院.base]]\n',encoding='utf-8')
+    (destination / 'Dashboards/学习中心.md').write_text('# 学习中心\n\n待解答的问题与学习记录。分类成功不代表已掌握，`understanding` 由本人评估。\n\n![[../Bases/学习中心.base]]\n',encoding='utf-8')
+    for name, text in (('项目', '项目工作台：轻量导航，当前为空，不扩展业务枚举。'), ('生活', '个人生活：轻量导航，当前为空。')):
+        (destination / f'Dashboards/{name}.md').write_text(f'# {name}\n\n{text}\n', encoding='utf-8')
     (destination / 'START-HERE.md').write_text('''# Knowledge OS · 独立实验库
 
 > [!important] 合成实验环境
 > 此库不包含真实私人知识，不是正式知识库。零社区插件，所有核心内容都是普通 Markdown。可以立即浏览、搜索和新建灵感；命令行审批是桌面辅助流程。
 
-## 先体验这五个入口
+## 十个入口
 
-1. [[Dashboards/灵感宇宙|灵感宇宙]]：三条待审合成灵感。
-2. [[Dashboards/审核中心|审核中心]]：查看待审队列。
-3. [[World/世界地图|世界地图]]：十二个多归属领域。
-4. [[Dashboards/数字图书馆|数字图书馆]]：来源卡与库外原件的逻辑分工。
-5. 在 `Notes/` 打开“现金流”“能源经济学”“冷链物流”等概念卡，体验别名和消歧。
+| 入口 | 用途 |
+|---|---|
+| [[Dashboards/灵感宇宙\\|灵感宇宙]] | 时间流、未处理、待审核、已批准、分类浏览 |
+| [[Dashboards/审核中心\\|待审核]] | 审核队列与逐条操作说明 |
+| [[World/世界地图\\|世界地图]] | 十二个多归属领域 |
+| [[Dashboards/数字图书馆\\|图书馆]] | 两张合成来源卡，原件在库外 |
+| [[Dashboards/第二大脑\\|第二大脑]] | 概念卡与个人理解 |
+| [[Dashboards/研究院\\|研究]] | 研究课题导航 |
+| [[Dashboards/学习中心\\|学习]] | 待解答问题 |
+| [[Dashboards/项目\\|项目]] | 轻量导航 |
+| [[Dashboards/生活\\|生活]] | 轻量导航 |
 
-## 在桌面实际运行
+**记录灵感 / 小知识 / 提问**：在 `Inbox/` 新建笔记，选择 `System/Templates/` 下的对应模板（灵感 / 小知识 / 提问 / 概念 / 来源），只写正文。id 由桌面工具赋值。
+
+## 五分钟体验
+
+1. 打开 [[Dashboards/灵感宇宙|灵感宇宙]]，切换五个视图，看 12 条跨领域演示记录。
+2. 打开 [[Dashboards/审核中心|审核中心]]，对一条记录运行下方命令，阅读 `Reviews/` 里生成的建议页。
+3. 批准后回到世界地图，从两个不同领域点进同一条记录。
+
+## 桌面命令
 
 在工程根目录执行（`Knowledge-OS-Lab` 必须保持此名称）：
 
 ```powershell
 python tools/lab.py validate
 python tools/lab.py capture --text "为什么一家店盈利却没钱发工资？" --privacy synthetic
-python tools/lab.py propose <新记录的UUID>
-python tools/lab.py review <UUID> --yes
-```
-
-审核前在 `Reviews/` 打开对应的 Markdown 建议页，页面顶部写明本页的提议 ID。批准时必须用 `--proposal` 回传你读过的那个 ID，防止中途重新提议后批准了没看过的内容：
-
-```powershell
+python tools/lab.py propose <UUID>              # 本地规则
+python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由 DeepSeek Flash 在候选内选择
 python tools/lab.py review <UUID> --proposal <提议ID> --yes
 ```
 
-只接受部分链接：追加 `--accept <候选UUID>`；拒绝所有链接：追加 `--reject-links "语义不匹配"`。原文始终不变，批准后回到世界地图或 Backlinks 查看关系。`recover` 只重放尚未应用的回执，失效的回执会被标记为 stale 而不写入。
+`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须是 synthetic，文件名与路径不会发送，任何一项不满足就不发请求。自由输入默认 private，永远只走本地。
 
-## 隐私与边界
+## 审核、稍后与撤销
 
-自由输入默认 private，仅本地规则处理，远程 AI 不接受此库的任意内容。没有自动同步、付费、备份到网盘或生产迁移。手机端可在用户自行选择的路径打开此库，但当前未做鸿蒙真机测试。
+```powershell
+python tools/lab.py review <UUID> --proposal <提议ID> --accept <候选UUID> --yes   # 只接受部分
+python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义不匹配" --yes
+python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
+python tools/lab.py reopen <UUID>                          # 重开
+python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变
+python tools/lab.py recover
+```
+
+## 边界
+
+没有自动同步、付费、备份到网盘或生产迁移。手机端未做鸿蒙真机测试。
 ''',encoding='utf-8')
+    bookmarks = {'items': [{'type': 'file', 'ctime': 1795800000000, 'title': title, 'path': path}
+                            for title, path in [('开始这里', 'START-HERE.md'), ('灵感宇宙', 'Dashboards/灵感宇宙.md'),
+                                                ('审核中心', 'Dashboards/审核中心.md'), ('世界地图', 'World/世界地图.md'),
+                                                ('数字图书馆', 'Dashboards/数字图书馆.md')]]}
+    (destination / '.obsidian' / 'bookmarks.json').write_text(json.dumps(bookmarks, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (destination / 'System/EXPERIMENT.json').write_text(json.dumps({'name':'Knowledge-OS-Lab','synthetic_only':True,'schema_version':1,'vocab_version':registry['vocab_version'],'community_plugins':0},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 
 

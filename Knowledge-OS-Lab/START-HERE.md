@@ -3,33 +3,53 @@
 > [!important] 合成实验环境
 > 此库不包含真实私人知识，不是正式知识库。零社区插件，所有核心内容都是普通 Markdown。可以立即浏览、搜索和新建灵感；命令行审批是桌面辅助流程。
 
-## 先体验这五个入口
+## 十个入口
 
-1. [[Dashboards/灵感宇宙|灵感宇宙]]：三条待审合成灵感。
-2. [[Dashboards/审核中心|审核中心]]：查看待审队列。
-3. [[World/世界地图|世界地图]]：十二个多归属领域。
-4. [[Dashboards/数字图书馆|数字图书馆]]：来源卡与库外原件的逻辑分工。
-5. 在 `Notes/` 打开“现金流”“能源经济学”“冷链物流”等概念卡，体验别名和消歧。
+| 入口 | 用途 |
+|---|---|
+| [[Dashboards/灵感宇宙\|灵感宇宙]] | 时间流、未处理、待审核、已批准、分类浏览 |
+| [[Dashboards/审核中心\|待审核]] | 审核队列与逐条操作说明 |
+| [[World/世界地图\|世界地图]] | 十二个多归属领域 |
+| [[Dashboards/数字图书馆\|图书馆]] | 两张合成来源卡，原件在库外 |
+| [[Dashboards/第二大脑\|第二大脑]] | 概念卡与个人理解 |
+| [[Dashboards/研究院\|研究]] | 研究课题导航 |
+| [[Dashboards/学习中心\|学习]] | 待解答问题 |
+| [[Dashboards/项目\|项目]] | 轻量导航 |
+| [[Dashboards/生活\|生活]] | 轻量导航 |
 
-## 在桌面实际运行
+**记录灵感 / 小知识 / 提问**：在 `Inbox/` 新建笔记，选择 `System/Templates/` 下的对应模板（灵感 / 小知识 / 提问 / 概念 / 来源），只写正文。id 由桌面工具赋值。
+
+## 五分钟体验
+
+1. 打开 [[Dashboards/灵感宇宙|灵感宇宙]]，切换五个视图，看 12 条跨领域演示记录。
+2. 打开 [[Dashboards/审核中心|审核中心]]，对一条记录运行下方命令，阅读 `Reviews/` 里生成的建议页。
+3. 批准后回到世界地图，从两个不同领域点进同一条记录。
+
+## 桌面命令
 
 在工程根目录执行（`Knowledge-OS-Lab` 必须保持此名称）：
 
 ```powershell
 python tools/lab.py validate
 python tools/lab.py capture --text "为什么一家店盈利却没钱发工资？" --privacy synthetic
-python tools/lab.py propose <新记录的UUID>
-python tools/lab.py review <UUID> --yes
-```
-
-审核前在 `Reviews/` 打开对应的 Markdown 建议页，页面写明本页的提议 ID。批准时必须用 `--proposal` 回传你读过的那个 ID，防止中途重新提议后批准了没看过的内容：
-
-```powershell
+python tools/lab.py propose <UUID>              # 本地规则
+python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由 DeepSeek Flash 在候选内选择
 python tools/lab.py review <UUID> --proposal <提议ID> --yes
 ```
 
-只接受部分链接：追加 `--accept <候选UUID>`；拒绝所有链接：追加 `--reject-links "语义不匹配"`。原文始终不变，批准后回到世界地图或 Backlinks 查看关系。`recover` 只重放尚未应用的回执，失效的回执会被标记为 stale 而不写入。
+`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须是 synthetic，文件名与路径不会发送，任何一项不满足就不发请求。自由输入默认 private，永远只走本地。
 
-## 隐私与边界
+## 审核、稍后与撤销
 
-自由输入默认 private，仅本地规则处理，远程 AI 不接受此库的任意内容。没有自动同步、付费、备份到网盘或生产迁移。手机端可在用户自行选择的路径打开此库，但当前未做鸿蒙真机测试。
+```powershell
+python tools/lab.py review <UUID> --proposal <提议ID> --accept <候选UUID> --yes   # 只接受部分
+python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义不匹配" --yes
+python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
+python tools/lab.py reopen <UUID>                          # 重开
+python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变
+python tools/lab.py recover
+```
+
+## 边界
+
+没有自动同步、付费、备份到网盘或生产迁移。手机端未做鸿蒙真机测试。

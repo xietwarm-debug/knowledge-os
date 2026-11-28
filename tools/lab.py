@@ -31,8 +31,11 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('init')
     p = sub.add_parser('capture'); p.add_argument('--text', required=True); p.add_argument('--privacy', choices=('private', 'synthetic'), default='private')
-    p = sub.add_parser('propose'); p.add_argument('note_id'); p.add_argument('--send', action='store_true')
+    p = sub.add_parser('propose'); p.add_argument('note_id'); p.add_argument('--send', action='store_true'); p.add_argument('--model', default='deepseek-flash', help='Configured gateway alias for --send')
     p = sub.add_parser('review'); p.add_argument('note_id'); group = p.add_mutually_exclusive_group(); group.add_argument('--accept', action='append'); group.add_argument('--reject-links'); p.add_argument('--yes', action='store_true'); p.add_argument('--proposal', help='The exact proposal_id you read; required with --yes')
+    p = sub.add_parser('defer'); p.add_argument('note_id'); p.add_argument('--proposal', required=True)
+    p = sub.add_parser('reopen'); p.add_argument('note_id')
+    p = sub.add_parser('revoke'); p.add_argument('note_id'); p.add_argument('--reason', required=True); p.add_argument('--yes', action='store_true')
     p = sub.add_parser('recover')
     p = sub.add_parser('validate')
     args = parser.parse_args(argv)
@@ -49,10 +52,15 @@ def main(argv=None):
         if args.command == 'capture':
             print(json.dumps({'note_id': vault.capture(args.text, args.privacy), 'status': 'pending'}, ensure_ascii=False))
         elif args.command == 'propose':
-            proposal = vault.propose(args.note_id)
+            remote = None
             if args.send:
-                raise VaultError('Interactive vault AI sending is intentionally disabled. Use the reviewed synthetic-only gateway benchmark; private notes never leave this pipeline.')
-            print(json.dumps({'proposal_id': proposal['proposal_id'], 'response': proposal['response'], 'status': 'pending'}, ensure_ascii=False, indent=2))
+                from tools.gateway import Client, config, model_id, secret
+                cfg, key = config(), secret()
+                remote = (Client(cfg, key), model_id(cfg, args.model))
+            proposal = vault.propose(args.note_id, remote)
+            print(json.dumps({'proposal_id': proposal['proposal_id'], 'model_id': proposal.get('model_id'),
+                              'remote_status': proposal.get('remote_status'), 'remote_error': proposal.get('remote_error'),
+                              'response': proposal['response'], 'status': proposal['status']}, ensure_ascii=False, indent=2))
         elif args.command == 'review':
             if not args.yes:
                 raise VaultError('Read the proposal, then add --yes with --proposal <the proposal_id you read>; optionally select --accept TARGET or --reject-links REASON.')
@@ -60,6 +68,14 @@ def main(argv=None):
                 raise VaultError('--proposal is required so you approve exactly the proposal you read.')
             receipt = vault.approve(args.note_id, args.accept, args.reject_links, args.proposal)
             print(json.dumps({'receipt_id': receipt, 'status': 'approved'}, ensure_ascii=False))
+        elif args.command == 'defer':
+            print(json.dumps(vault.defer(args.note_id, args.proposal), ensure_ascii=False))
+        elif args.command == 'reopen':
+            print(json.dumps(vault.reopen(args.note_id), ensure_ascii=False))
+        elif args.command == 'revoke':
+            if not args.yes:
+                raise VaultError('Read the note, then add --yes to revoke the applied approval.')
+            print(json.dumps({'receipt_id': vault.revoke(args.note_id, args.reason), 'status': 'revoked'}, ensure_ascii=False))
         elif args.command == 'recover':
             print(json.dumps(vault.recover(), ensure_ascii=False))
         elif args.command == 'validate':

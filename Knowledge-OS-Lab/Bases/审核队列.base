@@ -1,14 +1,14 @@
 {
   "filters": {
-    "or": [
-      "ai_status == \"pending\"",
-      "ai_status == \"review\""
+    "and": [
+      "file.folder == \"Inbox\"",
+      "ai_status != \"approved\""
     ]
   },
   "views": [
     {
       "type": "table",
-      "name": "待审核灵感",
+      "name": "待审核",
       "order": [
         "file.name",
         "type",

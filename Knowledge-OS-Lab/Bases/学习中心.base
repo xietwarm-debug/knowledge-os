@@ -1,0 +1,19 @@
+{
+  "filters": {
+    "and": [
+      "type == \"question\""
+    ]
+  },
+  "views": [
+    {
+      "type": "table",
+      "name": "待解答问题",
+      "order": [
+        "file.name",
+        "domains",
+        "verification",
+        "created"
+      ]
+    }
+  ]
+}
