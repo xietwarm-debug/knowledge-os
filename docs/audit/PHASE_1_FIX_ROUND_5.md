@@ -2,7 +2,7 @@
 
 日期：2026-11-28。依据：`docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_5.md` 与独立探针 `docs/audit/astra_round5_tests.py`。
 
-起止提交：`a8079bf` → 本轮提交（见 §8）。五份审计报告与五套独立探针**原样保留，未改动**。
+起止提交：`a8079bf` → `89c4505`。五份审计报告与五套独立探针**原样保留，未改动**。
 
 状态：**E01（P1，冲突副本完整性）已修复并附哈希证据。D01/D02 未回退。F11 仍为部分完成。待 Astra 独立复审，Phase 2 未启动。** 不自行宣布 Phase 1 通过。
 
@@ -125,7 +125,7 @@ damaged_roles: []
 
 ## 8. 提交范围
 
-提交见 Git 日志（起 `a8079bf`）。
+提交 `89c4505`，起 `a8079bf`。
 
 - 修改：`services/vault_core.py`
 - 新增：`tests/test_audit_round5.py`、`sandbox/r5_evidence.py`、本报告、`docs/audit/ASTRA_REVIEW_HANDOFF.md` 更新
