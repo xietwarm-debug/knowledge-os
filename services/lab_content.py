@@ -54,6 +54,7 @@ TEMPLATES = [
     ('question', '提问模板', '写下一个想回答的问题。'),
     ('concept', '概念模板', '用自己的话解释一个概念。'),
     ('source', '来源模板', '精读后为外部资料建卡；原件留在库外，只记逻辑位置和摘录。'),
+    ('research', '研究模板', '研究课题：可反驳的假设、测量方法、对照条件与结果分块记录。'),
 ]
 
 
@@ -102,11 +103,14 @@ def build(destination):
     for title, body, domains in SOURCE_CARDS:
         write_note(destination, 'Sources', title, body, 'source', domains)
     bases = {
-      '审核队列.base': {'filters':{'and':['file.folder == "Inbox"', "ai_status != \"approved\""]},'views':[{'type':'table','name':'待审核','order':['file.name','type','domains','ai_status','created']}]},
+      '审核队列.base': {'filters':{'and':['file.folder == "Inbox"', "ai_status == \"pending\""]},'views':[
+          {'type':'table','name':'待审核（已生成建议）','order':['file.name','type','created'],
+           'note':'提案状态存于 Reviews/<UUID>.json；笔记本身保持 pending，批准后才变 approved。'},
+          {'type':'table','name':'全部未批准','filters':{'and':["ai_status != \"approved\""]},'order':['file.name','ai_status','created']}]},
       '灵感宇宙.base': {'filters':{'and':['file.folder == "Inbox"']},'views':[
           {'type':'table','name':'时间流','order':['file.name','ai_status','created'],'sort':['-created']},
           {'type':'table','name':'未处理','filters':{'and':["ai_status == \"pending\""]},'order':['file.name','created']},
-          {'type':'table','name':'待审核','filters':{'and':["ai_status == \"review\""]},'order':['file.name','domains','created']},
+          {'type':'table','name':'待审核','filters':{'and':["ai_status == \"pending\""]},'order':['file.name','created']},
           {'type':'table','name':'已批准','filters':{'and':["ai_status == \"approved\""]},'order':['file.name','domains','topics','created']},
           {'type':'table','name':'分类浏览','groupBy':'domains','order':['file.name','type','topics','verification']}]},
       '世界地图.base': {'filters':{'and':['file.folder == "Notes"', "ai_status == \"approved\""]},'views':[{'type':'table','name':'已批准知识','groupBy':'domains','order':['file.name','type','domains','topics','verification']}]},
@@ -147,7 +151,7 @@ privacy: synthetic
     for kind, label, hint in TEMPLATES:
         (destination / f'System/Templates/{label}.md').write_text(f'''---
 schema_version: 1
-created: "{{date}}T{{time}}Z"
+created: ""
 type: {kind}
 domains: []
 topics: []
@@ -159,7 +163,9 @@ privacy: private
 ---
 {hint}
 
-id 由捕获工具生成，不要手填。只写原话；分类与链接由桌面工具生成建议，人工审核后发布。
+> 本文件尚未赋 id，也不会自动填时间。保存后在本目录运行
+> `python tools/lab.py register Inbox/<文件名>.md` —— 工具会生成 UUID、填入 UTC 创建时间、
+> 保留你的文件名和正文原字节。重跑幂等。不要把本地时间手工写成 UTC。
 ''',encoding='utf-8')
     (destination / 'World/世界地图.md').write_text('# 世界地图\n\n十二个领域是多归属探索入口，同一实体只有一份权威笔记。\n\n'+ '\n'.join(f'- [[{d}-{n}|{d} · {n}]]' for d,n in zip([f'D{i:02}' for i in range(1,13)],DOMAIN_NAMES))+'\n\n![[../Bases/世界地图.base]]\n',encoding='utf-8')
     (destination / 'Dashboards/灵感宇宙.md').write_text('# 灵感宇宙\n\n先保存原话，不选分类。待审记录保留原文，拒绝建议不会丢失内容。\n\n## 时间流\n\n![[../Bases/灵感宇宙.base]]\n\n> 同一个 `.base` 文件里有五个视图：时间流、未处理、待审核、已批准、分类浏览。在 Obsidian 中点击视图名切换。\n',encoding='utf-8')
@@ -199,17 +205,25 @@ id 由捕获工具生成，不要手填。只写原话；分类与链接由桌�
 
 ## 桌面命令
 
-在工程根目录执行（`Knowledge-OS-Lab` 必须保持此名称）：
+在工程根目录执行（`Knowledge-OS-Lab` 必须保持此名称，且位于工程目录内）：
 
 ```powershell
 python tools/lab.py validate
 python tools/lab.py capture --text "为什么一家店盈利却没钱发工资？" --privacy synthetic
-python tools/lab.py propose <UUID>              # 本地规则
-python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由 DeepSeek Flash 在候选内选择
+python tools/lab.py propose <UUID>              # 本地规则，零出站
+python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由模型在候选内选择
 python tools/lab.py review <UUID> --proposal <提议ID> --yes
 ```
 
-`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须是 synthetic，文件名与路径不会发送，任何一项不满足就不发请求。自由输入默认 private，永远只走本地。
+## 原生录入（在 Obsidian 里直接写）
+
+在 `Inbox/` 新建笔记，选 `System/Templates/` 下的模板，只写正文。模板不含 id，也不自动填时间。保存后：
+
+```powershell
+python tools/lab.py register Inbox/<文件名>.md --privacy synthetic   # 生成 UUID、填 UTC 时间、保留文件名和正文字节；重跑幂等
+```
+
+`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须 privacy 和 source_kind 都是 synthetic，文件名/路径不出站，任何一项不满足就不发请求。自由输入默认 private，永远只走本地。
 
 ## 审核、稍后与撤销
 
@@ -217,21 +231,23 @@ python tools/lab.py review <UUID> --proposal <提议ID> --yes
 python tools/lab.py review <UUID> --proposal <提议ID> --accept <候选UUID> --yes   # 只接受部分
 python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义不匹配" --yes
 python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
-python tools/lab.py reopen <UUID>                          # 重开
-python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变
-python tools/lab.py recover
+python tools/lab.py reopen <UUID>                          # 重开（内容不变则提议 ID 不变）
+python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变；若审批后笔记被改过则拒绝
+python tools/lab.py recover                                 # 逐条重放未应用回执；损坏项隔离、健康项继续
 ```
+
+提议 ID 由内容哈希决定：建议、模型输出、词表或候选任一变化都会生成新 ID，旧 ID 批准会被拒绝。
 
 ## 边界
 
-没有自动同步、付费、备份到网盘或生产迁移。手机端未做鸿蒙真机测试。
+没有自动同步、付费、备份到网盘或生产迁移。手机端未做鸿蒙真机测试。GUI 中的 Bases 视图与双链显示尚未在真实客户端走查。
 ''',encoding='utf-8')
     bookmarks = {'items': [{'type': 'file', 'ctime': 1795800000000, 'title': title, 'path': path}
                             for title, path in [('开始这里', 'START-HERE.md'), ('灵感宇宙', 'Dashboards/灵感宇宙.md'),
                                                 ('审核中心', 'Dashboards/审核中心.md'), ('世界地图', 'World/世界地图.md'),
                                                 ('数字图书馆', 'Dashboards/数字图书馆.md')]]}
     (destination / '.obsidian' / 'bookmarks.json').write_text(json.dumps(bookmarks, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    (destination / 'System/EXPERIMENT.json').write_text(json.dumps({'name':'Knowledge-OS-Lab','synthetic_only':True,'schema_version':1,'vocab_version':registry['vocab_version'],'community_plugins':0},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    (destination / 'System/EXPERIMENT.json').write_text(json.dumps({'name':'Knowledge-OS-Lab','instance_id':'knowledge-os-lab-v1','synthetic_only':True,'schema_version':1,'vocab_version':registry['vocab_version'],'community_plugins':0},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 
 
 if __name__ == '__main__':

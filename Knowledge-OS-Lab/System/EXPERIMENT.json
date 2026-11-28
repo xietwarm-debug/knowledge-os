@@ -1,5 +1,6 @@
 {
   "name": "Knowledge-OS-Lab",
+  "instance_id": "knowledge-os-lab-v1",
   "synthetic_only": true,
   "schema_version": 1,
   "vocab_version": "1.0.0",

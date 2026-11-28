@@ -2,17 +2,30 @@
   "filters": {
     "and": [
       "file.folder == \"Inbox\"",
-      "ai_status != \"approved\""
+      "ai_status == \"pending\""
     ]
   },
   "views": [
     {
       "type": "table",
-      "name": "待审核",
+      "name": "待审核（已生成建议）",
       "order": [
         "file.name",
         "type",
-        "domains",
+        "created"
+      ],
+      "note": "提案状态存于 Reviews/<UUID>.json；笔记本身保持 pending，批准后才变 approved。"
+    },
+    {
+      "type": "table",
+      "name": "全部未批准",
+      "filters": {
+        "and": [
+          "ai_status != \"approved\""
+        ]
+      },
+      "order": [
+        "file.name",
         "ai_status",
         "created"
       ]

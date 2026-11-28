@@ -1,61 +1,91 @@
-# Knowledge OS 实验库使用指南
+# Phase 1 实验库使用指南
 
-## 打开与体验
+日期：2026-11-28。对应实现：`services/vault_core.py`、`services/remote_gate.py`、`tools/lab.py`。
 
-交付库是工程根目录的 `Knowledge-OS-Lab`。在 Obsidian 选择“打开其他库 → 打开本地仓库”，手动选择此目录。不要选择已有正式库。若安全提示出现，仅对实验库继续；保持 Restricted Mode，不安装社区插件。
+## 打开实验库
 
-从 `START-HERE.md` 进入：
+在 Obsidian 选择「打开其他库 → 打开本地仓库」，指向 `Knowledge-OS-Codex/Knowledge-OS-Lab`。**不要**选择已有正式库。若出现安全提示，仅对实验库继续；保持 Restricted Mode。
 
-- **灵感宇宙**：查看三条预置合成记录、捕获时间与状态。
-- **审核中心**：阅读操作步骤及待审队列。
-- **世界地图**：进入 D01–D12，查看同一笔记的多领域入口。
-- **数字图书馆**：查看合成的 work/asset/location 分工，无真实原件。
-- **Notes/**：打开现金流、能源经济学、AI、游戏设计、冷链物流等概念卡。
+实验库必须位于工程目录内且带有效 `System/EXPERIMENT.json` 标记；其他位置的同名目录、软链接或 Junction 指向的目录都会被工具拒绝。
 
-`.base` 文件也可直接在 Obsidian 打开；如果嵌入视图不显示，可检查核心 Bases 是否启用。这是桌面客户端走查项，不在脚本中虚报通过。
+## 录入（三种方式）
 
-## 完整审核闭环
-
-在工程根目录 PowerShell：
+**A. 命令行捕获**（工程根目录）
 
 ```powershell
-# 每次实验先校验库名、Schema 和主题白名单
-python tools/lab.py validate
-
-# 捕获；默认 private，即使 synthetic 也只用本地规则
-python tools/lab.py capture --text "为什么一家店盈利却没钱发工资？" --privacy synthetic
-# 记下输出 note_id
-
-# 生成候选、领域、主题与链接建议，写入 Reviews/<UUID>.json 和可直接打开的 .md
-python tools/lab.py propose <note_id>
-# 记下输出中的 proposal_id，并阅读 .md 建议页里的领域、主题、候选链接与理由
-
-# 批准时必须回传你读过的那个 proposal_id，否则拒绝
-python tools/lab.py review <note_id> --proposal <proposal_id> --yes
-# 或仅批准一个候选
-python tools/lab.py review <note_id> --proposal <proposal_id> --accept <候选UUID> --yes
-# 或拒绝全部链接，但保留分类和原文
-python tools/lab.py review <note_id> --proposal <proposal_id> --reject-links "语义不准确" --yes
+python tools/lab.py capture --text "你的原话" --privacy synthetic
 ```
 
-`--proposal` 把批准绑定到你实际阅读过的那份提议：如果期间有人重新生成了提议，批准会被拒绝并要求重读，避免批准没看过的内容。同一个提议只能被批准一次；已发布的笔记不会再生成新提议。
+**B. 在 Obsidian 里直接写**（原生录入）
 
-批准后生成 `Receipts/<回执UUID>.json`，只修改 frontmatter 中的类型、领域、主题、关系、状态和回执指针；原文字节不变。**自动批准仅限 synthetic 记录；自由输入默认 private，只能查看本地建议，发布需后续单独设计的人审流程。**通过世界地图或候选笔记的 Backlinks 回看关系。
+在 `Inbox/` 新建笔记，选 `System/Templates/` 下的模板（灵感 / 小知识 / 提问 / 概念 / 来源 / 研究），只写正文。模板不含 id、不自动填时间。保存后：
 
 ```powershell
-python tools/lab.py recover  # 重放未应用的回执；因源/候选/后续审批已变化而失效的回执会被标记为 stale，不写入
-python tools/lab.py validate
+python tools/lab.py register Inbox/<文件名>.md --privacy synthetic
 ```
 
-## 可验证的失败行为
+工具会生成 UUID、填入 UTC 创建时间，**保留你的文件名和正文原字节**。重跑幂等。 Obsidian Properties 写出的标准 YAML（裸标量、引号、内联/块列表）都能读；未知属性（如 `tags`）保留不丢。改名、移动文件都不影响定位——身份是文内 UUID，不是文件名。
 
-- 修改原文、候选或隐私级别后再批准旧建议：拒绝，不覆盖。
-- 不带 `--yes`，或 `--proposal` 与当前提议不一致：拒绝。
-- 同一提议重复批准、已发布笔记再次提议：拒绝 / 报告 `already_published`。
-- 历史回执遇到笔记已有更新的审批：拒绝覆盖，恢复时标记为 stale，不阻断其余回执。
-- 非实验库名称、路径穿越、非法 UUID/主题/领域、主题超过 5 个：拒绝。
-- `propose --send`：有意禁用。Vault 自由输入不进入远程反代；模型能力另用 Phase 0 合成网关基准。
+**C. 默认 private**：自由输入不加 `--privacy synthetic` 即为 private，永远只走本地规则，不出站。
 
-## 安全与恢复边界
+录入时**不选分类、不填标签、不手输 UUID**。
 
-本工具只解析工程生成的扁平 JSON 兼容 YAML 子集，不能用于未知真实 Vault。撤销尚未实现为独立回执命令；当前 `reject-links` 是首次批准时拒绝，不是撤销历史。真实鸿蒙、同步、付费、restic/HDD/网盘备份及生产迁移均未启用。`recover` 是同一实验库内回执恢复，不是灾难备份。
+## 生成建议
+
+```powershell
+python tools/lab.py propose <UUID>              # 本地规则，零出站
+python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由模型在候选内选择
+```
+
+`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须 privacy 和 source_kind 都是 synthetic；路径（Windows 盘符正反斜杠、UNC、POSIX、file URI）不出站；词表随请求发送但固定到审核版本。任何一项不满足就不发请求。模型输出必须严格符合契约（恰好六个字段），否则整份回答被拒、保留本地结果并记录原因。
+
+打开 `Reviews/<UUID>.md` 阅读：标题、类型、领域、主题、候选链接与理由。所有模型字段以**纯文本**呈现——链接、图片、HTML、嵌入都会被中和，不会触发任何外发或执行。页面顶部写明**提议 ID**。
+
+## 审核
+
+```powershell
+python tools/lab.py review <UUID> --proposal <提议ID> --yes            # 全部批准
+python tools/lab.py review <UUID> --proposal <提议ID> --accept <候选UUID> --yes   # 只接受部分
+python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义不匹配" --yes
+python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
+python tools/lab.py reopen <UUID>                          # 重开
+python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的
+python tools/lab.py recover
+```
+
+- `--proposal` 把批准绑定到你实际读过的那份提议。提议 ID 由内容哈希决定：建议、模型输出、词表或候选任一变化都会生成新 ID，旧 ID 批准会被拒绝。
+- 撤销是追加事件，不改写原回执。若审批后笔记被人工编辑过，撤销会拒绝（避免重置后续修改）。
+- `recover` 逐条重放未应用回执；损坏、缺失源笔记的回执被隔离并报告，健康项继续。
+
+## 并发与编辑器
+
+批准时工具对源文件持有 OS 级排他锁（跨进程有效）：在检查到写入的窗口内，Obsidian 的保存会**失败**而不是静默覆盖。锁前已发生的编辑会被检测、保留三版（editor / approval / expected）到 `<文件名>.conflict/` 并报冲突。
+
+**保证边界**：单次 replace 原子；进程崩溃可由回执重放恢复；**掉电耐久未验证**（仅 flush，无 fsync）。
+
+## 导航
+
+- **世界地图**：12 个多归属入口，同一笔记可从多个领域进入。
+- **灵感宇宙**：同一 `.base` 含五个视图（时间流 / 未处理 / 待审核 / 已批准 / 分类浏览）。提议生成后笔记仍为 `pending`，批准后才变 `approved`——「待审核」视图筛 `pending`。
+- **第二大脑 / 研究院 / 学习中心 / 项目 / 生活**：轻量导航。
+- **数字图书馆**：两张合成来源卡（虚拟 PDF 页码、虚拟课程时间戳），原件**本机不存在**。
+
+## 手机
+
+**未实测。** 鸿蒙机型、系统版本、客户端可用性均未知。兜底：离线 Markdown 编辑器，每条一个 UTF-8 文件，经用户控制的本地交接给桌面，`register` 后按 UUID 去重。自动同步**未通过**。
+
+## 校验与恢复
+
+```powershell
+python tools/lab.py validate              # 真实统计：索引数、未注册数、回执按状态计数、检查范围
+python sandbox/verify_lab_delivery.py     # ZIP 隔离恢复 + ID/词表/链接/回执语义一致性
+```
+
+`recover` 不是灾难备份。restic / 独立介质 / 异地备份未启用。
+
+## 已知限制
+
+- 审核在命令行，无客户端内一键按钮。
+- 本地规则覆盖面窄（见测试报告），真实内容依赖远程模型。
+- GUI 中 Bases 与双链显示未走查。
+- 模板不自动生成 UUID，需 `register`。

@@ -35,12 +35,11 @@
       "name": "待审核",
       "filters": {
         "and": [
-          "ai_status == \"review\""
+          "ai_status == \"pending\""
         ]
       },
       "order": [
         "file.name",
-        "domains",
         "created"
       ]
     },

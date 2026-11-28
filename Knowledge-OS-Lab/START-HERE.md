@@ -27,17 +27,25 @@
 
 ## 桌面命令
 
-在工程根目录执行（`Knowledge-OS-Lab` 必须保持此名称）：
+在工程根目录执行（`Knowledge-OS-Lab` 必须保持此名称，且位于工程目录内）：
 
 ```powershell
 python tools/lab.py validate
 python tools/lab.py capture --text "为什么一家店盈利却没钱发工资？" --privacy synthetic
-python tools/lab.py propose <UUID>              # 本地规则
-python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由 DeepSeek Flash 在候选内选择
+python tools/lab.py propose <UUID>              # 本地规则，零出站
+python tools/lab.py propose <UUID> --send       # 仅 synthetic，经网关由模型在候选内选择
 python tools/lab.py review <UUID> --proposal <提议ID> --yes
 ```
 
-`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须是 synthetic，文件名与路径不会发送，任何一项不满足就不发请求。自由输入默认 private，永远只走本地。
+## 原生录入（在 Obsidian 里直接写）
+
+在 `Inbox/` 新建笔记，选 `System/Templates/` 下的模板，只写正文。模板不含 id，也不自动填时间。保存后：
+
+```powershell
+python tools/lab.py register Inbox/<文件名>.md --privacy synthetic   # 生成 UUID、填 UTC 时间、保留文件名和正文字节；重跑幂等
+```
+
+`--send` 的门禁检查**整个 payload**：当前记录和每一个候选都必须 privacy 和 source_kind 都是 synthetic，文件名/路径不出站，任何一项不满足就不发请求。自由输入默认 private，永远只走本地。
 
 ## 审核、稍后与撤销
 
@@ -45,11 +53,13 @@ python tools/lab.py review <UUID> --proposal <提议ID> --yes
 python tools/lab.py review <UUID> --proposal <提议ID> --accept <候选UUID> --yes   # 只接受部分
 python tools/lab.py review <UUID> --proposal <提议ID> --reject-links "语义不匹配" --yes
 python tools/lab.py defer <UUID> --proposal <提议ID>      # 稍后
-python tools/lab.py reopen <UUID>                          # 重开
-python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变
-python tools/lab.py recover
+python tools/lab.py reopen <UUID>                          # 重开（内容不变则提议 ID 不变）
+python tools/lab.py revoke <UUID> --reason "误批准" --yes  # 撤销已批准的，原文不变；若审批后笔记被改过则拒绝
+python tools/lab.py recover                                 # 逐条重放未应用回执；损坏项隔离、健康项继续
 ```
+
+提议 ID 由内容哈希决定：建议、模型输出、词表或候选任一变化都会生成新 ID，旧 ID 批准会被拒绝。
 
 ## 边界
 
-没有自动同步、付费、备份到网盘或生产迁移。手机端未做鸿蒙真机测试。
+没有自动同步、付费、备份到网盘或生产迁移。手机端未做鸿蒙真机测试。GUI 中的 Bases 视图与双链显示尚未在真实客户端走查。

@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from services.vault_core import Vault, VaultError
+from services.vault_core import Vault, VaultError, read_note_bytes
 
 
 def vault_path(value):
@@ -36,6 +36,7 @@ def main(argv=None):
     p = sub.add_parser('defer'); p.add_argument('note_id'); p.add_argument('--proposal', required=True)
     p = sub.add_parser('reopen'); p.add_argument('note_id')
     p = sub.add_parser('revoke'); p.add_argument('note_id'); p.add_argument('--reason', required=True); p.add_argument('--yes', action='store_true')
+    p = sub.add_parser('register'); p.add_argument('relative', help='Inbox/<file>.md written natively in Obsidian'); p.add_argument('--privacy', choices=('private', 'synthetic'), default='private')
     p = sub.add_parser('recover')
     p = sub.add_parser('validate')
     args = parser.parse_args(argv)
@@ -76,14 +77,40 @@ def main(argv=None):
             if not args.yes:
                 raise VaultError('Read the note, then add --yes to revoke the applied approval.')
             print(json.dumps({'receipt_id': vault.revoke(args.note_id, args.reason), 'status': 'revoked'}, ensure_ascii=False))
+        elif args.command == 'register':
+            print(json.dumps(vault.register(args.relative, args.privacy), ensure_ascii=False))
         elif args.command == 'recover':
             print(json.dumps(vault.recover(), ensure_ascii=False))
         elif args.command == 'validate':
+            # F12: report what was actually checked, not fixed numbers.
             notes = list(vault.candidates().values())
-            for directory in ('Inbox',):
-                for note in path.joinpath(directory).glob('*.md'):
-                    vault.find(note.stem)
-            print(json.dumps({'status': 'passed', 'indexed_notes': len(notes), 'domains': 12, 'community_plugins': 0}, ensure_ascii=False))
+            inbox_total = inbox_unregistered = 0
+            for p in sorted(path.joinpath('Inbox').glob('*.md')):
+                inbox_total += 1
+                try:
+                    note = read_note_bytes(vault.read_bytes(p), p)
+                    if not isinstance(note['meta'].get('id'), str):
+                        inbox_unregistered += 1
+                except VaultError:
+                    inbox_unregistered += 1
+            plugin_file = path / '.obsidian' / 'community-plugins.json'
+            plugins = json.loads(plugin_file.read_text(encoding='utf-8')) if plugin_file.exists() else None
+            receipts = []
+            for q in (path / 'Receipts').glob('*.json'):
+                try:
+                    receipts.append(json.loads(q.read_text(encoding='utf-8')))
+                except ValueError:
+                    receipts.append({'status': 'corrupt'})
+            print(json.dumps({'status': 'passed', 'indexed_notes': len(notes), 'domains': len(vault.registry['domains']),
+                              'topics': len(vault.registry['approved_topics']),
+                              'community_plugins': len(plugins) if plugins is not None else 'unknown',
+                              'inbox_files': inbox_total, 'inbox_unregistered': inbox_unregistered,
+                              'receipts': {'total': len(receipts), 'applied': sum(r.get('status') == 'applied' for r in receipts),
+                                           'pending': sum(r.get('status') == 'pending' for r in receipts),
+                                           'stale': sum(r.get('status') == 'stale' for r in receipts),
+                                           'corrupt': sum(r.get('status') == 'corrupt' for r in receipts)},
+                              'checked': ['Inbox', 'Notes', 'Sources', 'System/taxonomy.json', 'System/EXPERIMENT.json', 'Receipts'],
+                              'not_checked': ['Bases views (GUI)', 'Backlinks resolution (GUI)']}, ensure_ascii=False))
         return 0
     except (VaultError, OSError, ValueError, KeyError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)

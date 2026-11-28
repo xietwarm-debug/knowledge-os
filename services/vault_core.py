@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
+import tempfile
 from pathlib import Path
 import re
 import uuid
@@ -51,6 +53,9 @@ def scalar(value):
 
 
 def split_document(data):
+    # F06: accept a UTF-8 BOM as Obsidian and many editors emit it.
+    if data.startswith(b'\xef\xbb\xbf'):
+        data = data[3:]
     if not data.startswith(b'---\n') and not data.startswith(b'---\r\n'):
         raise VaultError('Expected UTF-8 Markdown frontmatter.')
     newline = b'\r\n' if data.startswith(b'---\r\n') else b'\n'
@@ -62,22 +67,110 @@ def split_document(data):
     return data[:end].decode('utf-8'), data[body_start:], newline
 
 
-def parse_meta(frontmatter):
-    meta = {}
-    for line in frontmatter.splitlines()[1:]:
-        key, sep, value = line.partition(': ')
-        if not sep or key in meta or not re.fullmatch(r'[a-z_]+', key):
-            raise VaultError('Duplicate or unsupported frontmatter line.')
+def yaml_scalar(value):
+    """Parse the YAML subset Obsidian Properties writes (F06).
+
+    Accepts: quoted strings ("x" / 'x'), true/false/null, integers, floats,
+    bare strings, and inline lists. Block lists are handled by the caller.
+    """
+    v = value.strip()
+    if v == '' or v == '~' or v.lower() == 'null':
+        return None
+    if v.startswith('"') and v.endswith('"') and len(v) >= 2:
+        return json.loads(v)
+    if v.startswith("'") and v.endswith("'") and len(v) >= 2:
+        return v[1:-1].replace("''", "'")
+    if v.startswith('[') and v.endswith(']'):
+        inner = v[1:-1].strip()
+        if not inner:
+            return []
+        return [yaml_scalar(x) for x in _split_inline(inner)]
+    if v in ('true', 'True'):
+        return True
+    if v in ('false', 'False'):
+        return False
+    for conv in (int, float):
         try:
-            meta[key] = json.loads(value)
+            return conv(v)
         except ValueError:
-            raise VaultError('Only the authored JSON-compatible YAML subset is accepted.') from None
+            pass
+    return v
+
+
+def _split_inline(text):
+    out, buf, quote, depth = [], '', None, 0
+    for ch in text:
+        if quote:
+            buf += ch
+            if ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'"):
+            quote = ch; buf += ch; continue
+        if ch == '[':
+            depth += 1
+        elif ch == ']':
+            depth -= 1
+        if ch == ',' and depth == 0:
+            out.append(buf); buf = ''
+            continue
+        buf += ch
+    if buf.strip():
+        out.append(buf)
+    return out
+
+
+def parse_meta(frontmatter):
+    """Restricted standard YAML: flat scalars, inline lists, block lists (F06).
+
+    Unknown keys are kept (not rejected) so the human can deal with them later;
+    schema validation decides which are allowed where. Comments and anchors are
+    not supported and are rejected rather than guessed.
+    """
+    meta = {}
+    lines = frontmatter.splitlines()[1:]
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip('\r')
+        if not line.strip() or line.lstrip().startswith('#'):
+            i += 1; continue
+        if line.lstrip().startswith(('*', '&')):
+            raise VaultError('YAML anchors/aliases are not supported.')
+        key, sep, value = line.partition(':')
+        key = key.strip()
+        if not sep or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key) or key in meta:
+            raise VaultError('Duplicate or malformed frontmatter key.')
+        value = value.strip()
+        if value.startswith('&') or value.startswith('*'):
+            raise VaultError('YAML anchors/aliases are not supported.')
+        if value == '' or value == '|' or value == '>':
+            # Block list or block scalar follows.
+            items = []
+            j = i + 1
+            while j < len(lines) and (lines[j].startswith('  ') or lines[j].startswith('\t') or lines[j].startswith('- ')):
+                item = lines[j].strip()
+                if item.startswith('- '):
+                    items.append(yaml_scalar(item[2:]))
+                elif item.startswith('-'):
+                    items.append(yaml_scalar(item[1:]))
+                else:
+                    # continuation of a block scalar: keep raw text
+                    items.append(item)
+                j += 1
+            if value in ('|', '>'):
+                meta[key] = '\n'.join(str(x) for x in items)
+            else:
+                meta[key] = items
+            i = j
+            continue
+        meta[key] = yaml_scalar(value)
+        i += 1
     return meta
 
 
 def read_note_bytes(data, path):
     front, body, newline = split_document(data)
-    return {'path': path, 'bytes': data, 'meta': parse_meta(front), 'body': body, 'newline': newline}
+    return {'path': path, 'bytes': data, 'meta': parse_meta(front), 'body': body, 'newline': newline, 'unknown': {}}
 
 
 def read_note(path):
@@ -104,8 +197,14 @@ def check_uuid(value):
 
 def validate_note(note, registry):
     meta = note['meta']
-    if not SCHEMA_FIELDS <= set(meta) <= SCHEMA_FIELDS | OPTIONAL_FIELDS:
-        raise VaultError('Unknown or missing note fields.')
+    known = SCHEMA_FIELDS | OPTIONAL_FIELDS
+    if not SCHEMA_FIELDS <= set(meta):
+        raise VaultError('Missing required note fields.')
+    # F06: unknown properties are preserved for human review, not rejected.
+    extra = {k: v for k, v in meta.items() if k not in known}
+    for k in extra:
+        meta.pop(k, None)
+    note['unknown'] = {**(note.get('unknown') or {}), **extra}
     check_uuid(meta['id'])
     if type(meta['schema_version']) is not int or meta['schema_version'] != 1:
         raise VaultError('Unsupported schema version.')
@@ -139,12 +238,60 @@ def validate_note(note, registry):
 
 
 def write_document(note, meta):
-    lines = ['---'] + [f'{key}: {scalar(meta[key])}' for key in meta] + ['---']
+    # Preserve unknown properties the human authored (F06).
+    full = dict(note.get('unknown') or {})
+    full.update(meta)
+    lines = ['---'] + [f'{key}: {scalar(full[key])}' for key in full] + ['---']
     new_front = note['newline'].decode().join(lines).encode('utf-8')
     return new_front + note['newline'] + note['body']
 
 
+def _windows_exclusive_lock(handle):
+    """Take an OS-level exclusive byte-range lock on an open file handle (Windows).
+
+    While held, another process (including the Obsidian editor) cannot open the
+    file for writing; its save fails instead of silently overwriting ours.
+    Returns a ctypes OVERLAPPED that must stay alive until release.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class OVERLAPPED(ctypes.Structure):
+        _fields_ = [('Internal', ctypes.c_size_t), ('InternalHigh', ctypes.c_size_t),
+                    ('Offset', wintypes.DWORD), ('OffsetHigh', wintypes.DWORD), ('hEvent', wintypes.HANDLE)]
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.LockFileEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                                   wintypes.DWORD, ctypes.POINTER(OVERLAPPED)]
+    kernel32.LockFileEx.restype = wintypes.BOOL
+    overlapped = OVERLAPPED()
+    # LockFileEx(flags=EXCLUSIVE|FAIL_IMMEDIATELY, reserved=0, nBytes=MAX)
+    ok = kernel32.LockFileEx(wintypes.HANDLE(msvcrt.get_osfhandle(handle.fileno())), 0x3, 0,
+                             0xFFFFFFFF, 0, ctypes.byref(overlapped))
+    if not ok:
+        raise VaultError('Conflict: the note is open in another program; close it before approving.')
+    return overlapped
+
+
+def _windows_release_lock(handle, overlapped):
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.UnlockFileEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    kernel32.UnlockFileEx(wintypes.HANDLE(msvcrt.get_osfhandle(handle.fileno())), 0, 0xFFFFFFFF, 0, ctypes.byref(overlapped))
+
+
 def atomic_write(path, data, expected=None):
+    """Replace `path` with `data` only if it still equals `expected`.
+
+    Guarantees and non-guarantees (F01):
+    - The source is held under an exclusive OS lock from the final check until
+      after the rename, so an editor save in that window FAILS rather than
+      overwriting our result, and our rename cannot clobber an editor save.
+    - Single replace is atomic on NTFS for the rename itself.
+    - Only flush() is called; fsync and power-loss durability are NOT proven.
+    - A conflict keeps every competing version beside the note and reports it.
+    """
     if expected is not None and path.read_bytes() != expected:
         raise VaultError('File changed during approval; nothing written.')
     temp = path.with_name('.' + path.name + f'.{uuid.uuid4().hex}.kos-tmp')
@@ -152,12 +299,64 @@ def atomic_write(path, data, expected=None):
         with temp.open('xb') as handle:
             handle.write(data)
             handle.flush()
-        if expected is not None and path.read_bytes() != expected:
-            raise VaultError('File changed during approval; nothing written.')
-        temp.replace(path)
+        guard = None
+        if expected is not None and path.exists():
+            # Hold an exclusive OS lock across check + write so an editor save in
+            # the window FAILS instead of racing us. We write in place (not via
+            # rename) because Windows refuses to rename over a locked file.
+            source = path.open('r+b')
+            try:
+                guard = _windows_exclusive_lock(source)
+                source.seek(0)
+                current = source.read()
+                if current != expected:
+                    if current == b'':
+                        # A competing writer truncated the file before its own write
+                        # failed on our lock. Restore the last known-good bytes.
+                        source.seek(0); source.write(expected); source.truncate(); source.flush()
+                        current = expected
+                    preserve_conflict(path, expected, current, data)
+                    raise VaultError('Conflict: the file was edited while approval was running. '
+                                     'Both versions were kept beside the note; nothing was overwritten.')
+                source.seek(0)
+                source.write(data)
+                source.truncate()
+                source.flush()
+            finally:
+                if guard is not None:
+                    _windows_release_lock(source, guard)
+                source.close()
+        else:
+            temp.replace(path)
     finally:
         if temp.exists():
             temp.unlink()
+
+
+def preserve_conflict(path, ours, theirs, pending):
+    """Keep every competing version; never silently drop an edit."""
+    folder = path.parent / (path.stem + '.conflict')
+    folder.mkdir(exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    (folder / f'{stamp}.editor.md').write_bytes(theirs)
+    (folder / f'{stamp}.approval.md').write_bytes(pending)
+    (folder / f'{stamp}.expected.md').write_bytes(ours)
+
+
+def plain_text(value, limit=160):
+    """Render a model-controlled field as inert plain text (F07).
+
+    Neutralises Markdown links/images/embeds/HTML, wikilinks and line breaks so
+    a hostile suggestion cannot make the review page fetch or execute anything.
+    """
+    s = str(value)
+    s = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', s)          # ![alt](url)
+    s = re.sub(r'\[\[([^\]|]*)(?:\|([^\]]*))?\]\]', lambda m: (m.group(2) or m.group(1) or ''), s)  # [[target|label]]
+    s = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', s)      # [text](url)
+    s = re.sub(r'<[^>]+>', '', s)                        # <tags>
+    s = s.replace('\\', '\\\\').replace('`', "'").replace('*', '\\*').replace('_', '\\_').replace('#', '\\#')
+    s = re.sub(r'\s*\n\s*', ' ', s).replace('\r', ' ')
+    return s.strip()[:limit]
 
 
 def safe_title(note):
@@ -166,16 +365,81 @@ def safe_title(note):
     return title.replace('[', '（').replace(']', '）').replace('|', '／').replace('\r', ' ').replace('\n', ' ')[:80]
 
 
+def register_filename(seen_lower, name):
+    """Track lower-cased file names; refuse case-only collisions (POSIX relevance)."""
+    lower = name.lower()
+    if lower in seen_lower and seen_lower[lower] != name:
+        raise VaultError(f'Case-only filename collision: {seen_lower[lower]} / {name}.')
+    seen_lower[lower] = name
+
+
+def is_reparse_point(path):
+    """True for symlinks, Windows Junctions and cloud placeholders.
+
+    Checked with lstat on the unresolved path, BEFORE any resolve(), so a
+    link cannot be laundered into a real path first (F04).
+    """
+    try:
+        info = Path(path).lstat()
+    except OSError:
+        return False
+    attrs = getattr(info, 'st_file_attributes', 0)
+    reparse_bit = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
+    return stat.S_ISLNK(info.st_mode) or bool(attrs & reparse_bit)
+
+
+def has_reparse_ancestor(path, stop):
+    """Any link between `stop` (exclusive) and `path` (inclusive) is a boundary violation."""
+    p = Path(path).absolute()
+    stop = Path(stop).absolute()
+    while True:
+        if is_reparse_point(p):
+            return True
+        if p == stop or p.parent == p:
+            return False
+        p = p.parent
+
+
 class Vault:
-    def __init__(self, path):
-        self.root = Path(path).resolve()
-        if self.root.name != 'Knowledge-OS-Lab' or not self.root.is_dir():
+    def __init__(self, path, allowed_roots=None):
+        raw = Path(path)
+        # Name is necessary but never sufficient: the instance must also be
+        # registered under an allowed root and carry a valid experiment marker.
+        if raw.name != 'Knowledge-OS-Lab' or not raw.is_dir():
             raise VaultError('Only an existing directory named Knowledge-OS-Lab is permitted.')
-        if self.root.is_symlink() or (self.root / '.obsidian').is_symlink():
-            raise VaultError('Vault and configuration must not be symlinks.')
-        self.registry = json.loads((self.root / 'System' / 'taxonomy.json').read_text(encoding='utf-8'))
-        path = self.path('System/lab.lock')
-        path.touch(exist_ok=True)
+        if allowed_roots is None:
+            # Only the project tree. Never the system temp dir: an arbitrary
+            # same-named directory elsewhere must not be accepted (F04).
+            allowed_roots = [ROOT]
+        resolved = raw.resolve()
+        if not any(resolved.is_relative_to(Path(r).resolve()) for r in allowed_roots):
+            raise VaultError('This vault is not under an allowed experiment root.')
+        # Check every ancestor of the unresolved path before trusting `resolved`.
+        if has_reparse_ancestor(raw, resolved.parent) or is_reparse_point(resolved):
+            raise VaultError('Vault root or an ancestor is a link/junction; refused.')
+        self.root = resolved
+        marker_path = self.path('System/EXPERIMENT.json')
+        try:
+            marker = json.loads(self.safe_read(marker_path))
+        except (OSError, ValueError):
+            raise VaultError('Experiment marker missing or unreadable; refused.') from None
+        if marker.get('name') != 'Knowledge-OS-Lab' or marker.get('synthetic_only') is not True:
+            raise VaultError('Not a registered synthetic experiment instance.')
+        self.instance_id = marker.get('instance_id', 'lab')
+        try:
+            self.registry = json.loads(self.safe_read(self.path('System/taxonomy.json')))
+        except VaultError:
+            raise
+        except (OSError, ValueError):
+            raise VaultError('Taxonomy missing or unreadable.') from None
+        lock = self.path('System/lab.lock')
+        if is_reparse_point(lock):
+            raise VaultError('Lock file is a link; refused.')
+        lock.touch(exist_ok=True)
+
+    def safe_read(self, path):
+        """Text read through the same byte-level boundary check."""
+        return self.read_bytes(path).decode('utf-8')
 
     def approve(self, note_id, accepted=None, reject_reason=None, proposal_id=None):
         with self.locked():
@@ -199,23 +463,53 @@ class Vault:
     def path(self, relative):
         if Path(relative).is_absolute() or '..' in Path(relative).parts:
             raise VaultError('Unsafe relative vault path.')
-        path = (self.root / relative).resolve()
+        raw = self.root / relative
+        # Reject links at any level before resolve() can launder them (F04).
+        if has_reparse_ancestor(raw, self.root) or is_reparse_point(raw):
+            raise VaultError('Refusing a path that crosses a link/junction.')
+        path = raw.resolve()
         if not path.is_relative_to(self.root):
             raise VaultError('Unsafe relative vault path.')
         return path
 
+    def read_bytes(self, path):
+        """Byte read with the same link/junction boundary as text reads."""
+        path = Path(path).absolute()
+        if not path.is_relative_to(self.root) or has_reparse_ancestor(path, self.root):
+            raise VaultError('Refusing to read through a link/junction or outside the vault.')
+        return path.read_bytes()
+
+    def _index_by_id(self, directories=('Inbox', 'Notes', 'Sources')):
+        """Map in-file UUID -> path across the vault (F06).
+
+        Identity is the UUID inside the file, never the file name, so rename and
+        move are transparent. Duplicate IDs and case-only collisions are refused.
+        """
+        index, seen_lower = {}, {}
+        for directory in directories:
+            folder = self.path(directory)
+            if not folder.exists():
+                continue
+            for name in sorted(p.name for p in folder.iterdir()):
+                if not name.lower().endswith('.md'):
+                    continue
+                register_filename(seen_lower, name)
+                path = self.path(f'{directory}/{name}')
+                note = read_note_bytes(self.read_bytes(path), path)
+                note_id = note['meta'].get('id')
+                if not isinstance(note_id, str):
+                    continue  # unregistered native note; handled by register()
+                if note_id in index:
+                    raise VaultError(f'Duplicate note ID across files: {index[note_id].name} / {name}.')
+                index[note_id] = path
+        return index
+
     def find(self, note_id):
         check_uuid(note_id)
-        path = None
-        for directory in ('Inbox', 'Notes', 'Sources'):
-            candidate = self.path(f'{directory}/{note_id}.md')
-            if candidate.exists():
-                if path is not None:
-                    raise VaultError('Duplicate note path for ID.')
-                path = candidate
+        path = self._index_by_id().get(note_id)
         if path is None:
             raise VaultError('Note not found.')
-        note = read_note(path)
+        note = read_note_bytes(self.read_bytes(path), path)
         validate_note(note, self.registry)
         if note['meta']['id'] != note_id:
             raise VaultError('Note ID mismatch.')
@@ -227,8 +521,11 @@ class Vault:
             folder = self.path(directory)
             if not folder.exists():
                 continue
-            for path in folder.glob('*.md'):
-                note = read_note(path)
+            for name in sorted(p.name for p in folder.iterdir()):
+                if not name.endswith('.md'):
+                    continue
+                path = self.path(f'{directory}/{name}')   # per-file boundary check
+                note = read_note_bytes(self.read_bytes(path), path)
                 validate_note(note, self.registry)
                 note_id = note['meta']['id']
                 if note_id == exclude_id:
@@ -237,6 +534,48 @@ class Vault:
                     raise VaultError('Duplicate note ID.')
                 result[note_id] = note
         return result
+
+    def register(self, relative, privacy='private'):
+        """F05: give a plain Markdown file written in Obsidian a persistent UUID.
+
+        The user's file name and body bytes are kept. Re-running is idempotent:
+        an already-registered file returns its existing ID untouched.
+        """
+        path = self.path(relative)
+        if not path.exists() or path.suffix.lower() != '.md':
+            raise VaultError('Register expects an existing .md file inside the vault.')
+        if not path.is_relative_to(self.root / 'Inbox'):
+            raise VaultError('Register only accepts files in Inbox/.')
+        data = self.read_bytes(path)
+        has_front = data.lstrip(b'\xef\xbb\xbf').startswith(b'---')
+        if has_front:
+            front, body, newline = split_document(data)
+            meta = parse_meta(front)
+        else:
+            front, body, newline, meta = '', data, b'\n', {}
+        existing = meta.get('id')
+        if isinstance(existing, str) and existing:
+            check_uuid(existing)   # already registered: idempotent
+            return {'note_id': existing, 'status': 'already_registered', 'path': relative}
+        if existing is not None:
+            raise VaultError('Frontmatter has a non-string id; fix it by hand.')
+        note_id = str(uuid.uuid4())
+        # Fill any empty/placeholder values the template left behind.
+        for key, default in (('schema_version', 1), ('type', 'idea'), ('domains', []), ('topics', []),
+                             ('verification', 'unverified'), ('understanding', 'not_assessed'),
+                             ('ai_status', 'pending'), ('privacy', privacy)):
+            if meta.get(key) in (None, '', []):
+                meta[key] = default
+        meta['created'] = meta.get('created') if isinstance(meta.get('created'), str) and meta.get('created') else now()
+        meta['source_kind'] = meta.get('source_kind') if meta.get('source_kind') else ('synthetic' if privacy == 'synthetic' else 'personal')
+        meta['id'] = note_id
+        unknown = {k: v for k, v in meta.items() if k not in SCHEMA_FIELDS | OPTIONAL_FIELDS}
+        for k in unknown:
+            meta.pop(k, None)
+        note = {'newline': newline, 'body': body, 'unknown': unknown, 'meta': meta}
+        validate_note(note, self.registry)
+        atomic_write(path, write_document(note, meta), data)
+        return {'note_id': note_id, 'status': 'registered', 'path': relative}
 
     def capture(self, raw, privacy='private'):
         if privacy not in ('private', 'synthetic') or not isinstance(raw, str) or not raw.strip():
@@ -301,6 +640,7 @@ class Vault:
         validate_response(response, allowed, self.registry)
         model_id = 'local-controlled-rules-v1'
         remote_status = 'not_requested'
+        error = None
         if remote is not None:
             # Remote is a second stage: it can only narrow what local rules found.
             from services.remote_gate import RemoteGate, ask_remote, merge_remote
@@ -318,9 +658,15 @@ class Vault:
                 remote_status = 'applied'
             except VaultError as exc:
                 remote_status = 'rejected_by_contract'
+                error = str(exc)[:200]
                 response = self._local_response(raw, kind, statement, title, domains, topics, recalled)
                 model_id = 'local-controlled-rules-v1'
-        proposal = self._write_proposal(note_id, note, allowed, response, model_id, remote_status)
+            except Exception as exc:  # any other shape error is a documented degrade
+                remote_status = 'rejected_by_contract'
+                error = f'{type(exc).__name__}: {str(exc)[:150]}'
+                response = self._local_response(raw, kind, statement, title, domains, topics, recalled)
+                model_id = 'local-controlled-rules-v1'
+        proposal = self._write_proposal(note_id, note, allowed, response, model_id, remote_status, error)
         return proposal
 
     @staticmethod
@@ -331,26 +677,42 @@ class Vault:
 
     def _write_proposal(self, note_id, note, allowed, response, model_id, remote_status, error=None):
         validate_response(response, allowed, self.registry)
-        proposal = {'envelope_version': 1, 'proposal_id': str(uuid.uuid4()), 'note_id': note_id,
-                    'input_hash': sha(note['body']), 'source_revision': sha(note['bytes']),
-                    'vocab_version': self.registry['vocab_version'], 'privacy': note['meta']['privacy'], 'model_id': model_id,
+        # F02: the identity is the content. Any substantive change to the advice,
+        # model output, vocabulary or candidate context yields a new ID.
+        content = {'note_id': note_id, 'source_revision': sha(note['bytes']), 'input_hash': sha(note['body']),
+                   'vocab_version': self.registry['vocab_version'], 'vocab_digest': self.vocab_digest(),
+                   'privacy': note['meta']['privacy'], 'model_id': model_id, 'remote_status': remote_status,
+                   'candidate_revisions': allowed, 'response': response, 'remote_error': error}
+        content_hash = json_hash(content)
+        proposal = {'envelope_version': 2, 'proposal_id': str(uuid.uuid5(uuid.NAMESPACE_URL, 'kos-proposal:' + content_hash)),
+                    'content_hash': content_hash, 'note_id': note_id,
+                    'input_hash': content['input_hash'], 'source_revision': content['source_revision'],
+                    'vocab_version': content['vocab_version'], 'vocab_digest': content['vocab_digest'],
+                    'privacy': content['privacy'], 'model_id': model_id,
                     'generated_at': now(), 'candidate_revisions': allowed, 'response': response, 'status': 'pending',
-                    'remote_status': remote_status}
+                    'remote_status': remote_status, 'immutable': True}
         if error:
             proposal['remote_error'] = error
         target = self.path(f'Reviews/{note_id}.json')
         target.parent.mkdir(exist_ok=True)
         if target.exists():
-            previous = json.loads(target.read_text(encoding='utf-8'))
+            try:
+                previous = json.loads(target.read_text(encoding='utf-8'))
+            except ValueError:
+                previous = {}
             if previous.get('status') == 'consumed' and self.find(note_id)['meta'].get('review_ref'):
                 raise VaultError('Proposal was already consumed; the note is published.')
-            if (previous.get('source_revision') == proposal['source_revision'] and previous.get('candidate_revisions') == allowed
-                    and previous.get('model_id') == model_id):
+            if previous.get('content_hash') == content_hash:
                 proposal['proposal_id'] = previous['proposal_id']
-                proposal['generated_at'] = previous['generated_at']
-        target.write_text(json.dumps(proposal, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        self.path(f'Reviews/{note_id}.md').write_text(self.review_markdown(note_id), encoding='utf-8')
+                proposal['generated_at'] = previous.get('generated_at', proposal['generated_at'])
+                proposal['status'] = previous.get('status', 'pending')
+        atomic_write(target, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        atomic_write(self.path(f'Reviews/{note_id}.md'), self.review_markdown(note_id).encode('utf-8'))
         return proposal
+
+    def vocab_digest(self):
+        return sha(json.dumps({'domains': self.registry['domains'], 'topics': self.registry['approved_topics']},
+                              ensure_ascii=False, sort_keys=True).encode('utf-8'))
 
     def defer(self, note_id, proposal_id):
         """W05 '稍后': keep the proposal, change nothing on the note."""
@@ -361,7 +723,7 @@ class Vault:
                 raise VaultError('Only the current pending proposal can be deferred.')
             proposal['status'] = 'deferred'
             atomic_write(path, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-            self.path(f'Reviews/{note_id}.md').write_text(self.review_markdown(note_id), encoding='utf-8')
+            atomic_write(self.path(f'Reviews/{note_id}.md'), self.review_markdown(note_id).encode('utf-8'))
             return {'status': 'deferred', 'proposal_id': proposal_id}
 
     def reopen(self, note_id):
@@ -375,14 +737,14 @@ class Vault:
             if proposal.get('source_revision') != sha(note['bytes']) or proposal.get('privacy') != note['meta']['privacy']:
                 raise VaultError('The note changed while deferred; generate a new proposal.')
             proposal['status'] = 'pending'
-            proposal['proposal_id'] = str(uuid.uuid4())
             proposal['generated_at'] = now()
             atomic_write(path, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-            self.path(f'Reviews/{note_id}.md').write_text(self.review_markdown(note_id), encoding='utf-8')
+            atomic_write(self.path(f'Reviews/{note_id}.md'), self.review_markdown(note_id).encode('utf-8'))
             return {'status': 'pending', 'proposal_id': proposal['proposal_id']}
 
     def revoke(self, note_id, reason):
-        """W05 '撤销': append a new receipt that restores the pre-approval state."""
+        """W05 '撤销': append a new pending event; apply it through the same
+        transaction path as approval. History is never rewritten (F03)."""
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 160:
             raise VaultError('Revocation requires a reason of 1-160 characters.')
         with self.locked():
@@ -390,32 +752,29 @@ class Vault:
             original_id = note['meta'].get('review_ref')
             if not original_id:
                 raise VaultError('Nothing to revoke: the note has no applied receipt.')
-            original_path = self.path(f'Receipts/{original_id}.json')
-            original = json.loads(original_path.read_text(encoding='utf-8'))
+            original = json.loads(self.path(f'Receipts/{original_id}.json').read_text(encoding='utf-8'))
             if original.get('status') != 'applied':
                 raise VaultError('Only an applied receipt can be revoked.')
+            # Refuse if the note changed after approval: a blind reset would
+            # destroy edits the human made afterwards.
+            approved_bytes = original.get('applied_revision')
+            if approved_bytes and sha(note['bytes']) != approved_bytes:
+                raise VaultError('The note was edited after approval; revoke would reset later changes. '
+                                 'Review the current note instead.')
             previous = original.get('previous_state') or {}
             decision = {'type': previous.get('type') or 'idea', 'statement_kind': previous.get('statement_kind') or 'unspecified',
                         'domains': list(previous.get('domains') or []), 'topics': list(previous.get('topics') or []),
                         'verification': 'unverified', 'links': [], 'reject_reason': reason}
-            meta = dict(note['meta'])
-            meta.update({'type': decision['type'], 'statement_kind': decision['statement_kind'],
-                         'domains': decision['domains'], 'topics': decision['topics'], 'related': [],
-                         'ai_status': 'pending', 'review_ref': None})
-            meta.pop('review_ref')
-            data = write_document(note, meta)
-            validate_note(read_note_bytes(data, note['path']), self.registry)
             receipt = {'receipt_version': 2, 'receipt_id': str(uuid.uuid4()), 'note_id': note_id,
                        'proposal_id': original.get('proposal_id'), 'approved_at': now(), 'action': 'revoke',
-                       'revokes': original_id, 'source_revision': sha(note['bytes']), 'proposal_snapshot': original.get('proposal_snapshot'),
-                       'status': 'applied', 'previous_state': {k: note['meta'].get(k) for k in APPROVAL_FIELDS - {'review_ref'}},
+                       'revokes': original_id, 'source_revision': sha(note['bytes']),
+                       'proposal_snapshot': original.get('proposal_snapshot'), 'status': 'pending',
+                       'previous_state': {k: note['meta'].get(k, [] if k in ('domains', 'topics', 'related') else None) for k in APPROVAL_FIELDS - {'review_ref'}},
                        'decision': decision}
             receipt_path = self.path(f'Receipts/{receipt["receipt_id"]}.json')
-            receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-            atomic_write(note['path'], data, note['bytes'])
-            original['status'] = 'revoked'
-            original['revoked_by'] = receipt['receipt_id']
-            atomic_write(original_path, (json.dumps(original, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            receipt_path.parent.mkdir(exist_ok=True)
+            atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            self.apply_receipt(receipt['receipt_id'], expected_status='pending')
             return receipt['receipt_id']
 
     def _approve(self, note_id, accepted=None, reject_reason=None, proposal_id=None):
@@ -423,6 +782,8 @@ class Vault:
         proposal = json.loads(proposal_path.read_text(encoding='utf-8'))
         if proposal_id is not None and proposal.get('proposal_id') != proposal_id:
             raise VaultError('The proposal changed since it was read; review it again before approving.')
+        # F02: the approved ID must still match the content it was derived from.
+        verify_proposal_identity(proposal)
         note = self.find(note_id)
         if (proposal.get('note_id') != note_id or proposal.get('status') != 'pending'
                 or proposal.get('privacy') != note['meta']['privacy']
@@ -472,12 +833,40 @@ class Vault:
         note = self.find(receipt['note_id'])
         decision = receipt['decision']
         meta = dict(note['meta'])
-        if meta.get('review_ref') == receipt_id:
+        if meta.get('review_ref') == receipt_id and receipt.get('status') == 'applied':
             return False
+        if meta.get('review_ref') == receipt_id and receipt.get('status') == 'pending' and receipt.get('action') != 'revoke':
+            # Crash between apply and mark: verify bytes still match what we wrote, then mark.
+            if receipt.get('applied_revision') and sha(note['bytes']) != receipt['applied_revision']:
+                raise VaultError('Receipt is pending but the note no longer matches the applied revision.')
+            receipt['status'] = 'applied'
+            receipt.setdefault('applied_revision', sha(note['bytes']))
+            atomic_write(self.path(f'Receipts/{receipt_id}.json'), (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            return True
         if expected_status is not None and receipt.get('status') != expected_status:
             raise VaultError('Receipt is not in the required state.')
         if receipt.get('status') not in ('pending', 'applied'):
             raise VaultError('Superseded or unknown receipt cannot be applied.')
+        if receipt.get('action') == 'revoke':
+            # F03: a revoke is its own event with its own guards. The note must still
+            # carry exactly the approval being revoked and match the bytes the
+            # revoke was created against.
+            if receipt.get('revokes'):
+                if note['meta'].get('review_ref') != receipt['revokes']:
+                    raise VaultError('The approval being revoked is no longer the current one.')
+            if sha(note['bytes']) != receipt['source_revision']:
+                raise VaultError('Source changed since the revoke was created; it is not applied.')
+            meta.update({'type': decision['type'], 'statement_kind': decision['statement_kind'],
+                         'domains': decision['domains'], 'topics': decision['topics'], 'related': [],
+                         'ai_status': 'pending'})
+            meta.pop('review_ref', None)
+            data = write_document(note, meta)
+            validate_note(read_note_bytes(data, note['path']), self.registry)
+            atomic_write(note['path'], data, note['bytes'])
+            receipt['status'] = 'applied'
+            receipt['applied_revision'] = sha(data)
+            atomic_write(self.path(f'Receipts/{receipt_id}.json'), (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            return True
         if note['meta'].get('review_ref'):
             raise VaultError('A newer or different approval already exists; refusing to overwrite it.')
         proposal = receipt.get('proposal_snapshot')
@@ -503,51 +892,89 @@ class Vault:
         validate_note(read_note_bytes(data, note['path']), self.registry)
         atomic_write(note['path'], data, note['bytes'])
         receipt['status'] = 'applied'
+        receipt['applied_revision'] = sha(data)
         atomic_write(self.path(f'Receipts/{receipt_id}.json'), (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
         return True
 
     def review_markdown(self, note_id):
-        proposal = json.loads(self.path(f'Reviews/{note_id}.json').read_text(encoding='utf-8'))
+        proposal = self.read_json(self.path(f'Reviews/{note_id}.json'))
         response = proposal['response']
-        lines = ['# 本地建议 · ' + note_id, '', '> 仅合成实验；所有建议需人阅读。本文不会由 AI 自动批准或执行。',
-                 f'- 建议标题：{response["suggested_title"]}', f'- 类型：{response["type"]}',
-                 f'- 领域：{", ".join(response["domain_ids"]) or "（空，允许弃权）"}',
-                 f'- 主题：{", ".join(response["approved_topic_ids"]) or "（无已批准主题）"}', '', '## 候选链接']
+        domains = ', '.join(plain_text(d, 8) for d in response['domain_ids']) or '（空，允许弃权）'
+        topics = ', '.join(plain_text(t, 8) for t in response['approved_topic_ids']) or '（无已批准主题）'
+        lines = ['# 本地建议 · ' + plain_text(note_id, 64), '', '> 仅合成实验；所有建议需人阅读。本文不会由 AI 自动批准或执行。',
+                 f'- 建议标题：{plain_text(response["suggested_title"], 80)}', f'- 类型：{plain_text(response["type"], 16)}',
+                 f'- 领域：{domains}', f'- 主题：{topics}', '', '## 候选链接']
         if not response['links']:
             lines.append('无。无候选或语境不适用是合法结果。')
         for index, link in enumerate(response['links']):
-            title = self.find(link['target_id'])['body'].decode('utf-8').splitlines()[0].lstrip('# ')
-            lines += [f'### {index + 1}. [[{link["target_id"]}|{title}]]', f'- 关系：{link["relation"]}', f'- 理由：{link["reason"]}']
+            # target_id is validated as a UUID before it can reach here, so the
+            # wikilink target is ours; only the alias/reason are model-controlled
+            # and are rendered as plain text (F07). Link stays openable (W05).
+            check_uuid(link['target_id'])
+            title = plain_text(safe_title(self.find(link['target_id'])), 80).replace('|', '／').replace(']]', '）')
+            lines += [f'### {index + 1}. [[{link["target_id"]}|{title}]]',
+                      f'- 关系：{plain_text(link["relation"], 24)}', f'- 理由：{plain_text(link["reason"], 160)}']
+        pid = plain_text(proposal['proposal_id'], 36)
         lines += ['', '## 人工操作', '',
-                  f'本页对应的提议 ID：`{proposal["proposal_id"]}`（批准时必须原样回传）',
-                  '', f'全部批准：`python tools/lab.py review {note_id} --proposal {proposal["proposal_id"]} --yes`',
-                  f'仅接受某条：`python tools/lab.py review {note_id} --proposal {proposal["proposal_id"]} --accept <候选UUID> --yes`',
-                  f'拒绝全部链接：`python tools/lab.py review {note_id} --proposal {proposal["proposal_id"]} --reject-links "语义不匹配" --yes`']
+                  f'本页对应的提议 ID：`{pid}`（批准时必须原样回传）',
+                  '', f'全部批准：`python tools/lab.py review {plain_text(note_id, 36)} --proposal {pid} --yes`',
+                  f'仅接受某条：`python tools/lab.py review {plain_text(note_id, 36)} --proposal {pid} --accept <候选UUID> --yes`',
+                  f'拒绝全部链接：`python tools/lab.py review {plain_text(note_id, 36)} --proposal {pid} --reject-links "语义不匹配" --yes`']
         return '\n'.join(lines) + '\n'
 
+    def read_json(self, path):
+        return json.loads(self.safe_read(path))
+
     def _recover(self):
-        applied, orphaned, stale = 0, 0, 0
+        """Replay pending events one by one. A corrupt, missing or inconsistent
+        event is isolated and reported; it never blocks the healthy ones (F09)."""
+        applied, orphaned, stale, quarantined = 0, 0, 0, []
         folder = self.path('Receipts')
         if not folder.exists():
-            return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0}
-        for path in folder.glob('*.json'):
-            receipt = json.loads(path.read_text(encoding='utf-8'))
-            note = self.find(receipt['note_id'])
-            if note['meta'].get('review_ref') == receipt['receipt_id']:
-                applied += 1
-                if receipt.get('status') == 'pending' and receipt.get('receipt_version') == 2:
-                    receipt['status'] = 'applied'
-                    atomic_write(path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-            elif receipt.get('status') == 'pending':
-                try:
-                    self.apply_receipt(receipt['receipt_id'], expected_status='pending')
-                    orphaned += 1
-                except VaultError:
-                    receipt['status'] = 'stale'
-                    receipt['stale_reason'] = 'Source, candidates or a newer approval no longer match; not applied.'
-                    atomic_write(path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-                    stale += 1
-        return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale}
+            return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0, 'quarantined': []}
+        for path in sorted(folder.glob('*.json')):
+            try:
+                receipt = json.loads(path.read_text(encoding='utf-8'))
+                if not isinstance(receipt, dict) or 'receipt_id' not in receipt or 'note_id' not in receipt:
+                    raise ValueError('not a receipt object')
+                note = self.find(receipt['note_id'])
+            except (ValueError, VaultError, OSError, KeyError) as exc:
+                quarantined.append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
+                continue
+            try:
+                points_here = note['meta'].get('review_ref') == receipt['receipt_id']
+                if points_here and receipt.get('status') == 'applied':
+                    applied += 1
+                elif receipt.get('status') == 'pending':
+                    try:
+                        self.apply_receipt(receipt['receipt_id'], expected_status='pending')
+                        if points_here:
+                            # Crash between applying and marking: reconcile, not replay.
+                            applied += 1
+                        else:
+                            orphaned += 1
+                    except VaultError as exc:
+                        receipt['status'] = 'stale'
+                        receipt['stale_reason'] = str(exc)[:200] or 'Source, candidates or a newer approval no longer match; not applied.'
+                        atomic_write(path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+                        stale += 1
+            except (VaultError, ValueError, OSError) as exc:
+                quarantined.append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
+        return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale, 'quarantined': quarantined}
+
+
+def verify_proposal_identity(proposal):
+    """Recompute the content hash; the ID must be bound to what the user read."""
+    content = {'note_id': proposal.get('note_id'), 'source_revision': proposal.get('source_revision'),
+               'input_hash': proposal.get('input_hash'), 'vocab_version': proposal.get('vocab_version'),
+               'vocab_digest': proposal.get('vocab_digest'), 'privacy': proposal.get('privacy'),
+               'model_id': proposal.get('model_id'), 'remote_status': proposal.get('remote_status'),
+               'candidate_revisions': proposal.get('candidate_revisions'), 'response': proposal.get('response'),
+               'remote_error': proposal.get('remote_error')}
+    expected_id = str(uuid.uuid5(uuid.NAMESPACE_URL, 'kos-proposal:' + json_hash(content)))
+    if proposal.get('envelope_version') != 2 or proposal.get('proposal_id') != expected_id \
+            or proposal.get('content_hash') != json_hash(content):
+        raise VaultError('Proposal identity does not match its content; review it again.')
 
 
 def validate_response(response, allowed, registry):

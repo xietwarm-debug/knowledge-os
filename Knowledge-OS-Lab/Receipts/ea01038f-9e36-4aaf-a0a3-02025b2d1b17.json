@@ -1,26 +1,28 @@
 {
   "receipt_version": 2,
-  "receipt_id": "82f79d78-0564-48f2-9a3a-820c95bba0b4",
-  "note_id": "68e20fee-bfd5-43e2-a5d4-03b1947417db",
-  "proposal_id": "514176a7-2ae7-4195-92ba-f33cd77b5f90",
-  "approved_at": "2026-11-28T02:58:16Z",
+  "receipt_id": "ea01038f-9e36-4aaf-a0a3-02025b2d1b17",
+  "note_id": "f9404b55-136d-47af-aa03-da01ad4159fa",
+  "proposal_id": "df27fc50-8dfb-50ae-96e7-9802bec29ec7",
+  "approved_at": "2026-11-28T05:18:39Z",
   "action": "approve_selected",
-  "source_revision": "aed20b35cc95225c9cd45b481e20bc220e255e3c52d599365425bdbe13cc67b3",
+  "source_revision": "10f7ab75c4f4eafbe5bf33bdcd9f8790b5867effbf58b764cc8b4d65ab336f14",
   "proposal_snapshot": {
-    "envelope_version": 1,
-    "proposal_id": "514176a7-2ae7-4195-92ba-f33cd77b5f90",
-    "note_id": "68e20fee-bfd5-43e2-a5d4-03b1947417db",
-    "input_hash": "44c29fb7ebccb73a1a1c640cefe140c128afd81f69f6c4a9c1b0b47dbd2dcb9d",
-    "source_revision": "aed20b35cc95225c9cd45b481e20bc220e255e3c52d599365425bdbe13cc67b3",
+    "envelope_version": 2,
+    "proposal_id": "df27fc50-8dfb-50ae-96e7-9802bec29ec7",
+    "content_hash": "71b0c8685ddaf454a9891f31a27c6f422f7beab57380193a2ad634cf5e4d6ea8",
+    "note_id": "f9404b55-136d-47af-aa03-da01ad4159fa",
+    "input_hash": "b2fb53da36b1a423efd680fde9f961e3a77895198b4503f8bb537fdef1edfe3e",
+    "source_revision": "10f7ab75c4f4eafbe5bf33bdcd9f8790b5867effbf58b764cc8b4d65ab336f14",
     "vocab_version": "1.0.0",
+    "vocab_digest": "3a8b9240ef4a2f02622a121d2e0f8cf01e100fe27c05027517eb57463fe32b93",
     "privacy": "synthetic",
     "model_id": "local-controlled-rules-v1",
-    "generated_at": "2026-11-28T02:58:15Z",
+    "generated_at": "2026-11-28T05:18:39Z",
     "candidate_revisions": {
       "272b8da7-f6a4-4e96-acb2-869e92df1ade": "dd3eee2f98117c2b7d488dccb89f0ed0d93f0a983286bab504e7c31ef8cd4324"
     },
     "response": {
-      "suggested_title": "为什么一家店盈利却没钱发工资？",
+      "suggested_title": "# 盈利却没有现金的问题",
       "type": "question",
       "statement_kind": "question",
       "domain_ids": [
@@ -40,16 +42,17 @@
       ]
     },
     "status": "pending",
-    "remote_status": "not_requested"
+    "remote_status": "not_requested",
+    "immutable": true
   },
   "status": "applied",
   "previous_state": {
-    "statement_kind": null,
-    "related": [],
     "ai_status": "pending",
-    "domains": [],
     "topics": [],
-    "type": "idea"
+    "type": "question",
+    "related": [],
+    "statement_kind": null,
+    "domains": []
   },
   "decision": {
     "type": "question",
@@ -69,5 +72,6 @@
       }
     ],
     "reject_reason": null
-  }
+  },
+  "applied_revision": "9751ef525f21d09e1cc52c266c17b72fdb15618c76f4780ddab26e9a5ace1caf"
 }

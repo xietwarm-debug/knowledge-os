@@ -1,0 +1,74 @@
+﻿python : ERROR: Invalid UUIDv4.
+所在位置 行:1 字符: 150
++ ... YTHONUTF8='1'; python docs/audit/astra_boundary_tests.py 2>&1 | Out-F ...
++                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: Invalid UUIDv4.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[
+  {
+    "case": "A01 native note",
+    "observation": 2
+  },
+  {
+    "case": "A02 YAML bare scalar",
+    "observation": "VaultError: Only the authored JSON-compatible YAML subset is accepted."
+  },
+  {
+    "case": "A03 UTF8 BOM",
+    "observation": "VaultError: Expected UTF-8 Markdown frontmatter."
+  },
+  {
+    "case": "A04 rename",
+    "observation": "VaultError: Note not found."
+  },
+  {
+    "case": "A05 missing marker",
+    "observation": "32656c17-f907-4760-b111-c567e84e68c4"
+  },
+  {
+    "case": "A06 candidate symlink",
+    "observation": true
+  },
+  {
+    "case": "A07 root symlink",
+    "observation": true
+  },
+  {
+    "case": "A08 editor race",
+    "observation": "approval content"
+  },
+  {
+    "case": "A09 corrupt receipt",
+    "observation": "JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+  },
+  {
+    "case": "A10 revoke crash",
+    "observation": {
+      "before": "approved",
+      "after": "approved",
+      "revoke_receipts": [
+        "applied"
+      ]
+    }
+  },
+  {
+    "case": "A11 proposal identity",
+    "observation": {
+      "same_id": true,
+      "different_response": true
+    }
+  },
+  {
+    "case": "A12 review queue",
+    "observation": "pending"
+  },
+  {
+    "case": "A13 rendered model markdown",
+    "observation": true
+  },
+  {
+    "case": "A14 request gate",
+    "observation": "D:/private/example.txt"
+  }
+]
