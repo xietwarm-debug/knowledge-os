@@ -346,28 +346,70 @@ def preserve_conflict(path, ours, theirs, pending):
     (folder / f'{stamp}.expected.md').write_bytes(ours)
 
 
+JOURNAL_VERSION = 2
+JOURNAL_ACTIONS = {'approve', 'revoke', 'relink'}
+JOURNAL_FIELDS = {'journal_version', 'journal_id', 'receipt_id', 'note_id', 'note_relpath',
+                  'action', 'original_sha', 'original_b64', 'new_sha', 'new_b64', 'created_at'}
+# A receipt in one of these states is finished business and must never be replayed.
+TERMINAL_RECEIPT_STATES = {'stale', 'conflict', 'revoked', 'superseded'}
+
+
 class Journal:
-    """Durable write-ahead record of one note transaction (R1).
+    """Durable write-ahead record of one note transaction (R1/C01).
 
     Holds BOTH the original bytes and the intended new bytes, so recovery never
-    has to parse a half-written note to reconstruct it.
+    has to parse a half-written note to reconstruct it. A journal is untrusted
+    persistent input: `load` validates schema, identity and the SHA binding.
     """
 
-    def __init__(self, vault, receipt_id, note, new_data, action):
+    def __init__(self, vault, receipt_id, note, new_data, action, journal_id=None):
+        assert action in JOURNAL_ACTIONS
+        self.journal_id = journal_id or str(uuid.uuid4())
         rel = note['path'].relative_to(vault.root).as_posix()
-        self.data = {'journal_version': 1, 'receipt_id': receipt_id, 'note_id': note['meta']['id'],
+        self.data = {'journal_version': JOURNAL_VERSION, 'journal_id': self.journal_id,
+                     'receipt_id': receipt_id, 'note_id': note['meta']['id'],
                      'note_relpath': rel, 'action': action,
                      'original_sha': sha(note['bytes']), 'original_b64': base64.b64encode(note['bytes']).decode('ascii'),
                      'new_sha': sha(new_data), 'new_b64': base64.b64encode(new_data).decode('ascii'),
                      'created_at': now()}
 
+    @property
+    def path_name(self):
+        return f'{self.journal_id}.json'
+
     @staticmethod
     def load(path):
-        obj = json.loads(Path(path).read_text(encoding='utf-8'))
-        if obj.get('journal_version') != 1:
+        """Parse and validate a journal file. Raises VaultError on any inconsistency."""
+        path = Path(path)
+        try:
+            obj = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            raise VaultError('Journal is unreadable JSON.') from None
+        if not isinstance(obj, dict) or set(obj) != JOURNAL_FIELDS:
+            raise VaultError('Journal schema mismatch.')
+        if obj['journal_version'] != JOURNAL_VERSION:
             raise VaultError('Unsupported journal version.')
-        obj['original'] = base64.b64decode(obj['original_b64'])
-        obj['new'] = base64.b64decode(obj['new_b64'])
+        for key in ('journal_id', 'receipt_id', 'note_id'):
+            check_uuid(obj[key])
+        if path.stem != obj['journal_id']:
+            raise VaultError('Journal file name does not match its journal_id.')
+        if obj['action'] not in JOURNAL_ACTIONS:
+            raise VaultError('Unknown journal action.')
+        rel = obj['note_relpath']
+        if (not isinstance(rel, str) or not rel or '\\' in rel or '..' in Path(rel).parts
+                or Path(rel).is_absolute()):
+            raise VaultError('Journal note path is not a safe relative path.')
+        try:
+            original = base64.b64decode(obj['original_b64'], validate=True)
+            new = base64.b64decode(obj['new_b64'], validate=True)
+        except (ValueError, TypeError):
+            raise VaultError('Journal byte payload is not valid base64.') from None
+        if sha(original) != obj['original_sha']:
+            raise VaultError('Journal original bytes do not match their digest.')
+        if sha(new) != obj['new_sha']:
+            raise VaultError('Journal intended bytes do not match their digest.')
+        obj['original'] = original
+        obj['new'] = new
         return obj
 
 
@@ -753,7 +795,10 @@ class Vault:
             if previous.get('content_hash') == content_hash:
                 proposal['proposal_id'] = previous['proposal_id']
                 proposal['generated_at'] = previous.get('generated_at', proposal['generated_at'])
-                proposal['status'] = previous.get('status', 'pending')
+                # Identical content keeps its ID (F02), but the review always reopens
+                # as pending: a consumed proposal whose note is no longer published
+                # (e.g. after a revoke) must be reviewable again.
+                proposal['status'] = 'pending'
         atomic_write(target, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
         atomic_write(self.path(f'Reviews/{note_id}.md'), self.review_markdown(note_id).encode('utf-8'))
         return proposal
@@ -809,7 +854,12 @@ class Vault:
         raise VaultError('Link target does not resolve to a file in the vault.')
 
     def relink(self):
-        """Rebuild every published link from its receipt's immutable target ids (R4)."""
+        """Rebuild published links from the receipt's immutable target ids (R4/C04).
+
+        This is a *derived* operation: it only rewrites `related`, keeps the
+        human's other edits, and never touches the approval baseline
+        (`applied_revision`) or `written_state`.
+        """
         updated = 0
         for note_id, path in self._index_by_id().items():
             note = read_note_bytes(self.read_bytes(path), path)
@@ -820,21 +870,38 @@ class Vault:
             receipt_path = self.path(f'Receipts/{rid}.json')
             if not receipt_path.exists():
                 continue
-            receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
-            if receipt.get('action') == 'revoke':
+            receipt = json.loads(self.safe_read(receipt_path))
+            if receipt.get('action') == 'revoke' or receipt.get('status') in TERMINAL_RECEIPT_STATES:
                 continue
             links = [self.link_for(l['target_id']) for l in receipt.get('decision', {}).get('links', [])]
-            if note['meta'].get('related') != links:
-                meta = dict(note['meta'])
-                meta['related'] = links
-                data = write_document(note, meta)
-                validate_note(read_note_bytes(data, note['path']), self.registry)
-                atomic_write(note['path'], data, note['bytes'])
-                receipt['applied_revision'] = sha(data)
-                receipt['relinked_at'] = now()
-                atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-                updated += 1
+            if note['meta'].get('related') == links:
+                continue
+            meta = dict(note['meta'])
+            meta['related'] = links
+            data = write_document(note, meta)
+            validate_note(read_note_bytes(data, note['path']), self.registry)
+            journal = Journal(self, rid, note, data, 'relink')
+            journal_path = self.journal_dir() / journal.path_name
+            write_journal(journal_path, journal)
+            self._apply_relink_bytes({**journal.data, 'original': note['bytes'], 'new': data},
+                                     receipt, receipt_path)
+            if journal_path.exists():
+                journal_path.unlink()
+            updated += 1
         return {'updated': updated}
+
+    def _apply_relink_bytes(self, journal, receipt, receipt_path):
+        """Write a relink journal's bytes and record derived history only (C04)."""
+        note_path = self._journal_note_path(journal)
+        current = self.read_bytes(note_path) if note_path.exists() else None
+        if current is None or sha(current) != journal['original_sha']:
+            raise VaultError('Note changed since the relink was prepared; relink aborted.')
+        atomic_write(note_path, journal['new'], journal['original'])
+        receipt.setdefault('relink_history', []).append(
+            {'at': now(), 'from_sha': journal['original_sha'], 'to_sha': journal['new_sha']})
+        receipt['derived_revision'] = journal['new_sha']
+        atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        return True
 
     def defer(self, note_id, proposal_id):
         """W05 '稍后': keep the proposal, change nothing on the note."""
@@ -864,6 +931,30 @@ class Vault:
             atomic_write(self.path(f'Reviews/{note_id}.md'), self.review_markdown(note_id).encode('utf-8'))
             return {'status': 'pending', 'proposal_id': proposal['proposal_id']}
 
+    def _assert_revoke_safe(self, note, original_receipt):
+        """Refuse a revoke that would overwrite fields the human changed (C04)."""
+        written = original_receipt.get('written_state')
+        if not written:
+            decision = original_receipt.get('decision') or {}
+            written = {'type': decision.get('type'),
+                       'statement_kind': decision.get('statement_kind', 'unspecified'),
+                       'domains': sorted(decision.get('domains') or []),
+                       'topics': sorted(decision.get('topics') or []),
+                       'related_targets': sorted(str(l.get('target_id')) for l in decision.get('links') or [])}
+        current = {'type': note['meta']['type'],
+                   'statement_kind': note['meta'].get('statement_kind', 'unspecified'),
+                   'domains': sorted(note['meta']['domains']),
+                   'topics': sorted(note['meta']['topics'])}
+        conflicts = [k for k, v in current.items() if written.get(k) != v]
+        # Links may legitimately be re-rendered by relink, so compare by target id.
+        written_targets = sorted(str(x) for x in (written.get('related_targets') or []))
+        current_targets = sorted(str(self.link_target_id(l) or l) for l in note['meta'].get('related', []))
+        if written_targets != current_targets:
+            conflicts.append('related')
+        if conflicts:
+            raise VaultError('The note was changed after approval in: ' + ', '.join(sorted(conflicts))
+                             + '. Revoke would reset later edits; handle the conflict explicitly.')
+
     def revoke(self, note_id, reason):
         """W05 '撤销': append a new pending event; apply it through the same
         transaction path as approval. History is never rewritten (F03)."""
@@ -877,12 +968,9 @@ class Vault:
             original = json.loads(self.path(f'Receipts/{original_id}.json').read_text(encoding='utf-8'))
             if original.get('status') != 'applied':
                 raise VaultError('Only an applied receipt can be revoked.')
-            # Refuse if the note changed after approval: a blind reset would
-            # destroy edits the human made afterwards.
-            approved_bytes = original.get('applied_revision')
-            if approved_bytes and sha(note['bytes']) != approved_bytes:
-                raise VaultError('The note was edited after approval; revoke would reset later changes. '
-                                 'Review the current note instead.')
+            # C04: only revert what THIS approval wrote. If the human changed a
+            # managed field afterwards, keep their value and refuse explicitly.
+            self._assert_revoke_safe(note, original)
             previous = original.get('previous_state') or {}
             decision = {'type': previous.get('type') or 'idea', 'statement_kind': previous.get('statement_kind') or 'unspecified',
                         'domains': list(previous.get('domains') or []), 'topics': list(previous.get('topics') or []),
@@ -954,6 +1042,17 @@ class Vault:
     def journal_dir(self):
         return self.path('System/journal')
 
+    def journal_archive_dir(self):
+        return self.path('System/journal/archive')
+
+    def conflict_root(self):
+        return self.path('System/conflicts')
+
+    def active_journal_files(self):
+        """Only files directly inside the journal directory; archives live below (C03)."""
+        folder = self.journal_dir()
+        return sorted(folder.glob('*.json')) if folder.exists() else []
+
     def apply_transaction(self, receipt, note, new_data, action):
         """Journal -> write note -> mark receipt -> drop journal (R1/R2).
 
@@ -961,58 +1060,215 @@ class Vault:
         the intended bytes, so recovery never needs to parse the note.
         """
         rid = receipt['receipt_id']
-        journal_path = self.journal_dir() / f'{rid}.json'
-        write_journal(journal_path, Journal(self, rid, note, new_data, action))
+        journal = Journal(self, rid, note, new_data, action)
+        journal_path = self.journal_dir() / journal.path_name
+        write_journal(journal_path, journal)
         atomic_write(note['path'], new_data, note['bytes'])
         receipt['status'] = 'applied'
         receipt['applied_revision'] = sha(new_data)
+        receipt['written_state'] = self.approval_state(
+            note, new_data, [l['target_id'] for l in (receipt.get('decision') or {}).get('links') or []])
         atomic_write(self.path(f'Receipts/{rid}.json'),
                      (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
         if journal_path.exists():
             journal_path.unlink()
         return True
 
+    @staticmethod
+    def approval_state(note, data, target_ids=()):
+        """The approval-managed fields as written, used later to scope a revoke (C04)."""
+        written = read_note_bytes(data, note['path'])
+        return {'type': written['meta']['type'],
+                'statement_kind': written['meta'].get('statement_kind', 'unspecified'),
+                'domains': sorted(written['meta']['domains']),
+                'topics': sorted(written['meta']['topics']),
+                'related_targets': sorted(str(t) for t in target_ids)}
+
+    def link_target_id(self, link):
+        """Resolve a published link back to its stable target id (path churn tolerant)."""
+        try:
+            path = self.resolve_link(link)
+        except VaultError:
+            return None
+        note = read_note_bytes(self.read_bytes(path), path)
+        return note['meta'].get('id')
+
+    def _journal_note_path(self, journal):
+        """Boundary-checked path for a journal target (hardening section 5)."""
+        path = self.path(journal['note_relpath'])
+        if not path.is_relative_to(self.root):
+            raise VaultError('Journal path escapes the vault.')
+        return path
+
+    def _read_receipt_for_journal(self, journal):
+        receipt_path = self.path(f"Receipts/{journal['receipt_id']}.json")
+        if not receipt_path.exists():
+            raise VaultError('Receipt for this journal is missing.')
+        try:
+            receipt = json.loads(self.safe_read(receipt_path))
+        except (OSError, ValueError):
+            raise VaultError('Receipt for this journal is unreadable.') from None
+        if not isinstance(receipt, dict) or receipt.get('receipt_id') != journal['receipt_id']:
+            raise VaultError('Receipt identity does not match the journal.')
+        if receipt.get('note_id') != journal['note_id']:
+            raise VaultError('Receipt note_id does not match the journal.')
+        return receipt, receipt_path
+
+    def _archive_journal(self, journal_path):
+        archive = self.journal_archive_dir()
+        archive.mkdir(parents=True, exist_ok=True)
+        target = archive / journal_path.name
+        if target.exists():
+            target = archive / f'{journal_path.stem}.{uuid.uuid4().hex[:8]}.json'
+        journal_path.replace(target)
+        return target
+
+    def write_conflict_bundle(self, journal, journal_path, current, reason):
+        """Preserve current + original + intended, then archive (C01).
+
+        Nothing is overwritten. The bundle is written before any receipt/bookkeeping
+        change, so an interrupted recovery can be re-run and finds everything.
+        """
+        entry = self.conflict_root() / journal['journal_id']
+        entry.mkdir(parents=True, exist_ok=True)
+        (entry / 'current.bin').write_bytes(current if current is not None else b'')
+        (entry / 'original.bin').write_bytes(journal['original'])
+        (entry / 'intended.bin').write_bytes(journal['new'])
+        meta = {'journal_id': journal['journal_id'], 'receipt_id': journal['receipt_id'],
+                'note_id': journal['note_id'], 'note_relpath': journal['note_relpath'],
+                'action': journal['action'], 'reason': reason,
+                'current_sha': sha(current) if current is not None else None,
+                'current_existed': current is not None,
+                'original_sha': journal['original_sha'], 'new_sha': journal['new_sha'],
+                'created_at': now()}
+        atomic_write(entry / 'meta.json', (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+        return entry
+
     def recover_journals(self):
-        """Finish or roll back interrupted transactions without parsing the note."""
-        folder = self.journal_dir()
-        report = {'completed': 0, 'reapplied': 0, 'recovered_from_journal': 0, 'quarantined': []}
-        if not folder.exists():
-            return report
-        for path in sorted(folder.glob('*.json')):
+        """Resolve interrupted note transactions without parsing the note (C01-C03).
+
+        Classification of the bytes currently on disk:
+          == intended   -> the write landed; only bookkeeping is missing
+          == original   -> never landed; must pass the FULL approval gate again
+          prefix/empty  -> our own interrupted write; original is restored
+          anything else -> unknown third version; CONFLICT, never overwritten
+        """
+        report = {'completed': 0, 'reapplied': 0, 'recovered_from_journal': 0,
+                  'conflicts': 0, 'quarantined': [], 'skipped_terminal': 0, 'blocked_receipts': []}
+        for journal_path in self.active_journal_files():
             try:
-                journal = Journal.load(path)
-            except (ValueError, KeyError, OSError) as exc:
-                report['quarantined'].append({'file': path.name, 'reason': f'journal unreadable: {type(exc).__name__}'})
+                journal = Journal.load(journal_path)
+                note_path = self._journal_note_path(journal)
+                receipt, receipt_path = self._read_receipt_for_journal(journal)
+            except VaultError as exc:
+                # An unverifiable journal must also stop its receipt from being
+                # published through the legacy receipt loop (C02/hardening).
+                blocked = self._lenient_receipt_id(journal_path)
+                if blocked:
+                    report['blocked_receipts'].append(blocked)
+                report['quarantined'].append({'file': journal_path.name, 'reason': str(exc)[:160]})
                 continue
-            note_path = self.root / journal['note_relpath']
-            raw = note_path.read_bytes() if note_path.exists() else None
-            receipt_path = self.path(f"Receipts/{journal['receipt_id']}.json")
             try:
-                if raw is not None and sha(raw) == journal['new_sha']:
-                    # Write completed; only the bookkeeping is missing.
-                    self._mark_receipt_applied(receipt_path, journal)
-                    path.unlink()
-                    report['completed'] += 1
-                elif raw is not None and sha(raw) == journal['original_sha']:
-                    # Write never landed; finish it now.
-                    atomic_write(note_path, journal['new'], journal['original'])
-                    self._mark_receipt_applied(receipt_path, journal)
-                    path.unlink()
-                    report['reapplied'] += 1
-                else:
-                    # Partial or foreign content: restore the original bytes exactly.
-                    if raw is not None:
-                        atomic_write(note_path, journal['original'])
-                    else:
-                        note_path.parent.mkdir(exist_ok=True)
-                        atomic_write(note_path, journal['original'])
-                    self._mark_receipt_stale(receipt_path, 'partial write; original bytes restored')
-                    keep = folder / f"{path.stem}.recovered-{now().replace(':', '')}.json"
-                    path.replace(keep)
-                    report['recovered_from_journal'] += 1
+                self._resolve_journal(journal, journal_path, note_path, receipt, receipt_path, report)
             except (VaultError, OSError) as exc:
-                report['quarantined'].append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
+                report['quarantined'].append({'file': journal_path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:120]}'})
         return report
+
+    @staticmethod
+    def _lenient_receipt_id(journal_path):
+        """Best-effort receipt_id from a journal that failed validation."""
+        try:
+            obj = json.loads(Path(journal_path).read_text(encoding='utf-8'))
+            rid = obj.get('receipt_id')
+            check_uuid(rid)
+            return rid
+        except (OSError, ValueError, AttributeError, VaultError):
+            return None
+
+    def _resolve_journal(self, journal, journal_path, note_path, receipt, receipt_path, report):
+        state = receipt.get('status')
+        raw = self.read_bytes(note_path) if note_path.exists() else None
+        raw_sha = sha(raw) if raw is not None else None
+
+        # A receipt that is finished business must never be replayed (C03).
+        if state in TERMINAL_RECEIPT_STATES:
+            self._archive_journal(journal_path)
+            report['skipped_terminal'] += 1
+            return
+
+        if raw is not None and raw_sha == journal['new_sha']:
+            # Already effective: only the bookkeeping may be missing.
+            if journal['action'] != 'relink' and state != 'applied':
+                self._mark_receipt_applied(receipt_path, journal)
+            self._archive_journal(journal_path)
+            report['completed'] += 1
+            return
+
+        if raw is not None and raw_sha == journal['original_sha']:
+            # Never effective: it must pass the same gate as a normal approval (C02).
+            self._republish_through_gate(journal, receipt, receipt_path, journal_path, report)
+            return
+
+        if raw is not None and (raw == b'' or journal['new'].startswith(raw)):
+            # Our own interrupted write (truncation or prefix). Restore the original.
+            atomic_write(note_path, journal['original'])
+            self._mark_receipt_stale(receipt_path, 'interrupted write; original bytes restored')
+            self._archive_journal(journal_path)
+            report['recovered_from_journal'] += 1
+            return
+
+        # Unknown third version: preserve everything and require a human decision.
+        entry = self.write_conflict_bundle(journal, journal_path, raw,
+                                           'current bytes match neither the original nor the intended version')
+        self._mark_receipt_terminal(receipt_path, 'conflict',
+                                    'current note version is unknown; nothing overwritten', entry)
+        self._archive_journal(journal_path)
+        report['conflicts'] += 1
+
+    def _republish_through_gate(self, journal, receipt, receipt_path, journal_path, report):
+        """Replay a not-yet-effective transaction only if it still passes every gate."""
+        if journal['action'] == 'relink':
+            try:
+                self._apply_relink_bytes(journal, receipt, receipt_path)
+                self._archive_journal(journal_path)
+                report['reapplied'] += 1
+            except VaultError as exc:
+                self._mark_receipt_stale(receipt_path, f'relink no longer valid: {exc}')
+                self._archive_journal(journal_path)
+                report['skipped_terminal'] += 1
+            return
+        if receipt.get('status') != 'pending':
+            self._mark_receipt_stale(receipt_path, 'receipt not pending; replay refused')
+            self._archive_journal(journal_path)
+            report['skipped_terminal'] += 1
+            return
+        try:
+            # Delegates to the single approval gate: privacy, source revision,
+            # vocabulary digest, candidate existence+revision, event state.
+            self.apply_receipt(journal['receipt_id'], expected_status='pending')
+        except VaultError as exc:
+            self._mark_receipt_stale(receipt_path, f'gate refused replay: {str(exc)[:120]}')
+            self._archive_journal(journal_path)
+            report['skipped_terminal'] += 1
+            return
+        written = self.read_bytes(self._journal_note_path(journal))
+        if sha(written) != journal['new_sha']:
+            self._mark_receipt_stale(receipt_path, 'replay produced unexpected bytes')
+            self._archive_journal(journal_path)
+            report['skipped_terminal'] += 1
+            return
+        self._archive_journal(journal_path)
+        report['reapplied'] += 1
+
+    def _mark_receipt_terminal(self, receipt_path, status, reason, entry=None):
+        if not receipt_path.exists():
+            return
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+        receipt['status'] = status
+        receipt['stale_reason'] = reason
+        if entry is not None:
+            receipt['conflict_dir'] = entry.relative_to(self.root).as_posix()
+        atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
 
     def _mark_receipt_applied(self, receipt_path, journal):
         if not receipt_path.exists():
@@ -1133,10 +1389,13 @@ class Vault:
         """
         journals = self.recover_journals()
         applied, orphaned, stale, quarantined = 0, 0, 0, list(journals['quarantined'])
+        blocked_receipts = set(journals.get('blocked_receipts') or [])
         folder = self.path('Receipts')
         if not folder.exists():
             return {'already_applied': 0, 'replayed_orphaned_receipts': 0, 'marked_stale': 0,
-                    'quarantined': quarantined, 'journals_completed': journals['completed'],
+                    'quarantined': quarantined, 'conflicts': journals['conflicts'],
+                    'skipped_terminal': journals['skipped_terminal'],
+                    'journals_completed': journals['completed'],
                     'journals_reapplied': journals['reapplied'],
                     'recovered_from_journal': journals['recovered_from_journal']}
         for path in sorted(folder.glob('*.json')):
@@ -1149,6 +1408,14 @@ class Vault:
                 quarantined.append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
                 continue
             try:
+                # Terminal events (stale/conflict/revoked) are finished; never replay them.
+                if receipt.get('status') in TERMINAL_RECEIPT_STATES:
+                    continue
+                # A receipt whose journal could not be verified is ambiguous: do not publish.
+                if receipt.get('receipt_id') in blocked_receipts:
+                    quarantined.append({'file': path.name,
+                                        'reason': 'journal for this receipt is unverifiable; not published'})
+                    continue
                 points_here = note['meta'].get('review_ref') == receipt['receipt_id']
                 if points_here and receipt.get('status') == 'applied':
                     applied += 1
@@ -1168,7 +1435,9 @@ class Vault:
             except (VaultError, ValueError, OSError) as exc:
                 quarantined.append({'file': path.name, 'reason': f'{type(exc).__name__}: {str(exc)[:80]}'})
         return {'already_applied': applied, 'replayed_orphaned_receipts': orphaned, 'marked_stale': stale,
-                'quarantined': quarantined, 'journals_completed': journals['completed'],
+                'quarantined': quarantined, 'conflicts': journals['conflicts'],
+                'skipped_terminal': journals['skipped_terminal'],
+                'journals_completed': journals['completed'],
                 'journals_reapplied': journals['reapplied'],
                 'recovered_from_journal': journals['recovered_from_journal']}
 

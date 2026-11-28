@@ -30,3 +30,7 @@ Thumbs.db
 
 # Local backup archives (never commit)
 reports/*.zip
+
+# Test scratch directories
+/tmp*/
+/sandbox/tmp*/

@@ -460,19 +460,36 @@ class LabTests(unittest.TestCase):
         status = [json.loads(q.read_text(encoding='utf-8'))['status'] for q in (self.path / 'Receipts').glob('*.json')]
         self.assertIn('applied', status)
 
-    def test_F03_revoke_is_append_only_and_refuses_after_manual_edit(self):
+    def test_F03_revoke_is_append_only_and_scoped_to_approval_fields(self):
         note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
         p = self.vault.propose(note_id)
         rid = self.vault.approve(note_id, proposal_id=p['proposal_id'])
         original = json.loads((self.path / 'Receipts' / f'{rid}.json').read_text(encoding='utf-8'))
-        # The human edits a property after approval.
+        # The human edits a USER-owned property (not approval-managed): C04 keeps it
+        # and still allows the revoke, which only reverts the approval's own fields.
         note = self.vault.find(note_id)
         meta = dict(note['meta']); meta['aliases'] = ['人工补充']
         note['path'].write_bytes(write_document(note, meta))
-        with self.assertRaisesRegex(VaultError, 'edited after approval'):
-            self.vault.revoke(note_id, 'undo')
+        self.vault.revoke(note_id, 'undo')
+        after_note = self.vault.find(note_id)
+        self.assertEqual(after_note['meta']['aliases'], ['人工补充'], 'user property survives revoke')
+        self.assertEqual(after_note['meta']['ai_status'], 'pending')
+        self.assertIsNone(after_note['meta'].get('review_ref'))
         after = json.loads((self.path / 'Receipts' / f'{rid}.json').read_text(encoding='utf-8'))
-        self.assertEqual(after, original, 'history must never be rewritten')
+        self.assertEqual(after['applied_revision'], original['applied_revision'],
+                         'history must never be rewritten')
+        self.assertEqual(after['status'], 'applied', 'the original approval event stays immutable')
+
+    def test_F03_revoke_refuses_when_an_approval_field_was_edited(self):
+        note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')
+        p = self.vault.propose(note_id)
+        self.vault.approve(note_id, proposal_id=p['proposal_id'])
+        note = self.vault.find(note_id)
+        meta = dict(note['meta']); meta['domains'] = ['D01']     # approval-managed field
+        note['path'].write_bytes(write_document(note, meta))
+        with self.assertRaisesRegex(VaultError, 'changed after approval'):
+            self.vault.revoke(note_id, 'undo')
+        self.assertEqual(self.vault.find(note_id)['meta']['domains'], ['D01'], 'human edit preserved')
 
     def test_F09_corrupt_and_missing_events_are_isolated(self):
         note_id, _ = self.capture('为什么一家店盈利却没钱发工资？')

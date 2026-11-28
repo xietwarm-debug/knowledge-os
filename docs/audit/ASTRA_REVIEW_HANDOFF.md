@@ -1,81 +1,96 @@
 # ASTRA 复审入口
 
-状态：**待 Astra 独立复审（第二轮）。** 修复由 DeepSeek Harness 完成，未自行宣称独立验收通过。Phase 2 未启动。
+状态：**待 Astra 独立复审（第三轮）。** 修复由 DeepSeek Harness 完成，未自行宣称 Phase 1 通过。Phase 2 未启动。
+
+**尚未关闭的 P0/P1：无。** C01（P0）与 C02/C03/C04（P1）本轮修复，附逐注入点证据。**F11 仍为部分完成，未关闭。**
 
 ## 复审入口（按顺序）
 
 1. `docs/audit/ASTRA_PHASE_1_AUDIT.md` — 第一轮审计（原样保留）
 2. `docs/audit/ASTRA_PHASE_1_REAUDIT.md` — 第二轮复审（原样保留）
-3. `docs/audit/PHASE_1_FIX_REPORT.md` — 第一轮 F01–F12
-4. `docs/audit/PHASE_1_FIX_ROUND_2.md` — **本轮 R1–R6**
-5. `docs/audit/PHASE_1_REGRESSION_RESULTS.md` — 第一轮命令与观察
-6. `PHASE_1_REVIEW.md` — 阶段评审（G1/G4 仍为「修复待复审」）
+3. `docs/audit/ASTRA_PHASE_1_REAUDIT_ROUND_3.md` — 第三轮复审（原样保留）
+4. `docs/audit/PHASE_1_FIX_ROUND_3.md` — **本轮 C01–C04**（先看这份）
+5. `docs/audit/PHASE_1_FIX_ROUND_2.md` — 第二轮 R1–R6
+6. `docs/audit/PHASE_1_FIX_REPORT.md` — 第一轮 F01–F12
+7. `PHASE_1_REVIEW.md` — 阶段评审（G1/G4 仍为「修复待复审」）
 
-独立探针（均未改动）：`docs/audit/astra_boundary_tests.py`（A01–A14）、`docs/audit/astra_recheck_tests.py`（B01–B06）。
+独立探针（三套均未改动）：
+`docs/audit/astra_boundary_tests.py`（A01–A14）、`docs/audit/astra_recheck_tests.py`（B01–B06）、`docs/audit/astra_round3_tests.py`（C01–C04）。
 
-## 本轮重点修改文件
+## 本轮修改位置
 
 | 文件 | 关注点 |
 |---|---|
-| `services/vault_core.py` | `Journal` / `write_journal` / `apply_transaction` / `recover_journals`（R1、R2）；`_index_by_id` 容错 + `pending_registrations`（R3）；`link_for` / `resolve_link` / `relink`（R4）；`vocab_digests` / `check_vocab`（R5） |
-| `services/remote_gate.py` | `merge_remote` 类型先于枚举（R6） |
-| `tools/lab.py` | `relink` 子命令；`validate` 增加 `pending_registrations`、`unfinished_journals`、`meaning` |
-| `tests/test_audit_round2.py` | 13 项 R1–R6 回归 |
+| `services/vault_core.py` | `Journal`（schema v2、SHA 绑定、UUID、路径校验）；`recover_journals` / `_resolve_journal` / `_republish_through_gate`（C01、C02）；`active_journal_files` / `_archive_journal` / `TERMINAL_RECEIPT_STATES`（C03）；`write_conflict_bundle`（C01）；`relink` / `_apply_relink_bytes` / `approval_state` / `_assert_revoke_safe`（C04）；`propose` 复用状态修正（D01） |
+| `tests/test_audit_round3.py` | 24 项 C01–C04 + 加固 + D01 |
+| `tests/test_audit_round2.py` | R2 改为逐边界状态表；R5 改为断言「未发布陈旧决定」 |
+| `tests/test_lab.py` | F03 按 C04 语义拆分两条 |
+| `sandbox/r3_evidence.py` | 逐注入点证据（SHA + 状态） |
 
-## 可直接执行的复验命令
+## 复验命令
 
 ```powershell
 $env:PYTHONUTF8='1'
-python -m unittest discover -s tests -v            # 期望 103 OK
-python -m unittest tests.test_audit_round2 -v      # 期望 13 OK（R1–R6）
-python tools/lab.py validate                       # 含待注册队列与未完成日志
-python tools/lab.py relink                         # 按回执 target_id 重建链接
-python sandbox/verify_lab_delivery.py              # ZIP + 链接可解析语义检查
-python sandbox/r1_evidence.py                      # R1 字节级恢复证据（SHA-256）
-python sandbox/demo_e2e.py                         # 批准→改名→relink→撤销演示
+cd E:\Work\Knowledge-OS\Knowledge-OS-Codex
+
+python -m unittest discover -s tests -v            # 期望 128 OK，0 跳过
+python tools/lab.py validate                       # 期望 passed, unfinished_journals 0
+python sandbox/verify_lab_delivery.py              # 期望 86 文件, ZIP SHA 相等, 语义通过
+python sandbox/verify_research.py                  # 期望 partial（Phase 0 基线）
 python docs/audit/astra_boundary_tests.py          # exit 0 = 执行完成
 python docs/audit/astra_recheck_tests.py           # exit 0 = 执行完成
+python docs/audit/astra_round3_tests.py            # exit 0 = 执行完成
+python sandbox/r3_evidence.py                      # 逐注入点 SHA/状态证据
+python sandbox/demo_e2e.py                         # 临时副本上的批准→改名→relink→撤销
 git diff --check -- . ':(exclude)G02_AI_KNOWLEDGE_DISCOVERY.md'
 ```
 
-### 本轮针对 R1–R6 的定向复验
+定向复验：
 
 ```powershell
-python -m unittest tests.test_audit_round2 -k R1   # 半写/截断/写后异常
-python -m unittest tests.test_audit_round2 -k R2   # 撤销四个落盘边界
-python -m unittest tests.test_audit_round2 -k R3   # 原生笔记共存 + 注册队列
-python -m unittest tests.test_audit_round2 -k R4   # 改名后链接可解析 + relink
-python -m unittest tests.test_audit_round2 -k R5   # 缓存/磁盘词表内容变化
-python -m unittest tests.test_audit_round2 -k R6   # 非字符串枚举降级
+python -m unittest tests.test_audit_round3 -v                    # C01–C04 + 加固 + D01
+python -m unittest tests.test_audit_round3.C01UnknownVersionTests -v
+python -m unittest tests.test_audit_round3.C02ReplayGateTests -v
+python -m unittest tests.test_audit_round3.C03IdempotenceTests -v
+python -m unittest tests.test_audit_round3.C04RelinkRevokeTests -v
+python -m unittest tests.test_audit_round3.RecoveryEntryHardeningTests -v
+python -m unittest tests.test_audit_round2 -k R2 -k R5 -v        # 加强后的断言
 ```
 
-## 需要重点挑战的假设（本轮新增）
+## 需要重点挑战的假设
 
-1. **R1 事务日志的边界**：日志与笔记同卷。若卷本身损坏，日志一并丢失——本轮只证明**进程中断**可恢复，不证明断电/掉电耐久。请以真实断电或 `fsync` 缺失挑战。
-2. **R1 「半写」判定**：恢复以「字节 ≠ 原 SHA 且 ≠ 新 SHA」判定半写并还原原始版本。请构造「编辑器在日志之后写入合法新内容」的场景，确认不会被误判覆盖。
-3. **R2 幂等**：恢复两次结果一致。请检查 journal 重命名留档（`.recovered-*.json`）是否会造成重复计数。
-4. **R3 容错边界**：解析失败即视为未注册。请构造「有 frontmatter、有 id、但枚举非法」的文件，确认它仍被**大声拒绝**而不是静默入队。
-5. **R4 链接形式**：改为 `[[<相对路径>|<别名>]]`。请确认 Obsidian 对带空格中文路径的解析（未 GUI 验证）。
-6. **R4 relink 副作用**：relink 会更新回执 `applied_revision`，使撤销仍可进行。请判断这是否削弱了「审批后人工编辑检测」。
-7. **R5 摘要范围**：只覆盖 `domains` + `approved_topics`。若审计认为 `constraints` 或 `vocab_version` 也须绑定，请指出。
-8. **R6 降级**：任何契约违规都整份拒绝并保留本地建议。请确认这是否掩盖了可利用的部分合法输出。
+1. **半写判定是启发式**：只把「空文件」或「目标版本的前缀」认作自身中断写；其余一律进入冲突。请构造「用户编辑恰好形成目标版本前缀」的场景评估风险。
+2. **归档目录即隔离**：`System/journal/archive/` 不被非递归 glob 扫到。请确认没有其他代码路径会扫到它。
+3. **未生效重放委托 `apply_receipt`**：该路径会再写一份自己的日志并删除。请确认嵌套不会残留。
+4. **`written_state` 作为撤销基线**：只在审批应用时写入，缺失时从 `decision` 推导。请检查推导是否等强。
+5. **`related` 按目标 ID 比对**：relink 造成的路径重写不算人工编辑。请构造「用户手工删掉一条链接」的场景，确认会被视为冲突。
+6. **v1 日志升级**：schema 升到 v2 后旧日志被隔离而非重放。请判断是否可接受。
+7. **`blocked_receipts`**：日志不可验证时阻断该回执的补发。请确认没有可绕过的窗口。
+8. **C03 探针输出**：本轮 C03 探针报 `VaultError: Note not found.`，原因是笔记内容被探针写成 `b'broken'` 后按 C01 要求原样保留，探针自身无法解析。请确认这是正确行为而非掩盖。
 
-## 残余问题（本轮）
+## 已知未关闭与未验证
 
-- **F11 部分完成**：「待审核」「未处理」视图仍均筛 `pending`，未完成审核队列语义（未生成建议 / 已生成 / deferred 三者不可区分）。
-- 掉电耐久、GUI、真实 API、手机、独立介质恢复均未验证。
-- 质量指标（留出 2.5%）未达执行书门槛。
-- F04/F06/F07/F08 的既有边界保留，未见回退。
+| 项 | 状态 |
+|---|---|
+| F11 审核队列语义 | **部分完成**（「待审核」「未处理」仍均筛 `pending`） |
+| 掉电耐久（fsync） | 未验证；仅证明进程中断可恢复 |
+| 冲突包的人工裁决流程 | 未实现自动合并，需人工 |
+| GUI（Bases/双链/Properties） | 未走查 |
+| 真实模型分类质量 | 未调用（无密钥） |
+| 手机 / 鸿蒙 / 独立介质 | 未验证 |
+| 人工操作时长 | 未测量 |
+| 质量指标（留出集 2.5%） | 未达执行书门槛，Phase 1 验收阻断项 |
+| F04 路径替换窗口、F06 YAML 子集、F07/F08 边界 | 沿用既有未关闭标注 |
 
-## P0/P1 关闭依据（本轮）
+## 关闭依据
 
-| 级别 | 项 | 状态 | 依据 |
+| 项 | 级别 | 状态 | 依据 |
 |---|---|---|---|
-| P0 | R1（F01 重开） | **已修复待复审** | 预写日志；半写/截断 SHA 一致（`r1_evidence.txt`） |
-| P1 | R2（F03 重开） | **已修复待复审** | 四边界注入 + 幂等 |
-| P1 | R3（F05 未完全） | **已修复待复审** | 共存测试 + 注册队列 |
-| P1 | R4（F06 未完全） | **已修复待复审** | 路径链接 + relink；GUI 未验证 |
-| P1 | R5（F02 子项） | **已修复待复审** | 缓存/磁盘双摘要 |
-| P1 | R6（F10 未完全） | **已修复待复审** | 类型先于枚举 + 全流程降级 |
+| C01 | P0 | 已修复待复审 | 四分类恢复；六类注入点 SHA 一致；冲突包保全三版本 |
+| C02 | P1 | 已修复待复审 | 未生效重放走同一门禁；四类失效场景均不发布 |
+| C03 | P1 | 已修复待复审 | 归档独立目录 + 状态闸门；连续三次恢复业务状态一致 |
+| C04 | P1 | 已修复待复审 | 基线不改写；人工分类保留；撤销明确拒绝并报字段 |
+| 恢复入口 | — | 已加固 | schema/UUID/SHA/路径/回执绑定；单项损坏隔离 |
+| D01 | 附带 | 已修复 | 撤销后可再次提议并批准 |
 
-**开发方判定：R1–R6 均已修复并附证据，F11 部分完成。** 最终以 Astra 复审为准，不自行宣布通过。
+最终以 Astra 复审为准。
