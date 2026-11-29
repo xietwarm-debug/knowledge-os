@@ -5,6 +5,7 @@
 config/.proxy-key
 config/models.local.json
 config/assets.local.json
+**/roots.local.json
 *.key
 *.pem
 # Unreviewed external output and private inventory

@@ -1,0 +1,40 @@
+{
+  "tool": "restic 0.18.1 compiled with go1.25.1 on windows/amd64",
+  "repository": "local ephemeral encrypted repository",
+  "check_read_data": true,
+  "wrong_password_exit_code": 12,
+  "snapshots_restored_to_separate_directories": [
+    {
+      "generation": 1,
+      "snapshot": "fecd432d93931c8e1559247bd187228369d578117e55295d4314704b5875d0a6",
+      "files": 90,
+      "sha256_all_equal": true,
+      "semantics": {
+        "notes_with_id": 22,
+        "receipts_by_status": {
+          "applied": 0,
+          "pending": 0,
+          "stale": 0
+        },
+        "problems": []
+      },
+      "restored_asset_chains_verified": 0
+    },
+    {
+      "generation": 2,
+      "snapshot": "901eaf814e8a339dde9a374f2ca3e4d88fe1f52f7fc65a4417e1299cfd7a6762",
+      "files": 98,
+      "sha256_all_equal": true,
+      "semantics": {
+        "notes_with_id": 24,
+        "receipts_by_status": {
+          "applied": 1,
+          "pending": 0,
+          "stale": 0
+        },
+        "problems": []
+      },
+      "restored_asset_chains_verified": 1
+    }
+  ]
+}
