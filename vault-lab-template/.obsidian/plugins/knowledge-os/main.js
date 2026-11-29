@@ -482,6 +482,7 @@ class ReviewView extends ItemView {
     const card = list.createDiv({ cls: 'kos-card' });
     card.createEl('h3', { text: item.title });
     const meta = card.createDiv({ cls: 'kos-meta' });
+    meta.createSpan({text: {private: '🔒 私人', synthetic: '合成'}[item.privacy] || '隐私状态未知'});
     (item.domains || []).forEach((d) => meta.createEl('span', { text: d.label, cls: 'kos-badge' }));
     if (item.related && item.related.length) {
       card.createEl('p', { text: `已发布 ${item.related.length} 条关联`, cls: 'kos-excerpt' });

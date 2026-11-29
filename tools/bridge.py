@@ -210,6 +210,7 @@ def cmd_pending(vault, args):
         else:
             queue['published'].append({
                 'note_id': note_id, 'title': safe_title(note),
+                'privacy': note['meta']['privacy'],
                 'domains': domain_labels(vault, note['meta']['domains']),
                 'topics': topic_labels(vault, note['meta']['topics']),
                 'related': note['meta'].get('related', []),
