@@ -71,6 +71,8 @@ def engine_for(note_meta):
         and local.get('trusts_private') is True
         and model_adapter.is_loopback(local.get('base_url') or '')
         and note_meta.get('privacy') == 'private')
+    if note_meta.get('privacy') == 'private' and not allow_private:
+        return None, False
     return (client, model), allow_private
 
 
@@ -199,6 +201,7 @@ def cmd_pending(vault, args):
                     proposal = propose_note(vault, note_id)
                 except VaultError as exc:
                     queue[bucket].append({'note_id': note_id, 'title': safe_title(note),
+                                          'privacy': note['meta']['privacy'],
                                           'error': str(exc)[:160]})
                     continue
             entry = _pending_note_summary(vault, note_id, note, proposal)

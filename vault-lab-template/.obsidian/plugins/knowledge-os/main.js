@@ -384,7 +384,9 @@ class ReviewView extends ItemView {
     }
     const meta = card.createDiv({ cls: 'kos-meta' });
     meta.createSpan({ text: item.privacy === 'private' ? '🔒 私人' : '合成' });
-    meta.createSpan({ text: item.model_id === 'local-controlled-rules-v1' || !item.model_id ? '本地规则建议' : '模型建议' });
+    if (item.model_id) {
+      meta.createSpan({ text: item.model_id === 'local-controlled-rules-v1' ? '本地规则建议' : '模型建议' });
+    }
     if (item.remote_status && item.remote_status !== 'not_requested') {
       meta.createSpan({ text: ({ applied: '模型建议可用', failed: '模型暂不可用', rejected_by_contract: '模型建议未通过校验' })[item.remote_status] || '模型状态待确认' });
     }
@@ -413,7 +415,11 @@ class ReviewView extends ItemView {
     const chosen = new Set(links.map((l) => l.target_id));
     const linksBox = card.createDiv({ cls: 'kos-links' });
     if (!links.length) {
-      linksBox.createEl('p', { text: '没有候选关联。可以「只批准分类」，或拒绝。', cls: 'kos-hint' });
+      const hasClassification = item.suggested_domains?.length || item.suggested_topics?.length;
+      linksBox.createEl('p', {
+        text: hasClassification ? '没有候选关联。可以只批准分类。' : '暂未找到匹配的领域、主题或相关笔记。可以稍后处理。',
+        cls: 'kos-hint',
+      });
     }
     for (const link of links) {
       const label = linksBox.createEl('label', { cls: 'kos-link' });

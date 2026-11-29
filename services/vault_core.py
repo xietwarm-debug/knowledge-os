@@ -693,7 +693,12 @@ class Vault:
                 if not name.endswith('.md'):
                     continue
                 path = self.path(f'{directory}/{name}')   # per-file boundary check
-                note = read_note_bytes(self.read_bytes(path), path)
+                data = self.read_bytes(path)
+                if not data.removeprefix(b'\xef\xbb\xbf').startswith((b'---\n', b'---\r\n')):
+                    continue  # An ordinary Markdown file is not a registered candidate.
+                note = read_note_bytes(data, path)
+                if 'id' not in note['meta']:
+                    continue
                 validate_note(note, self.registry)
                 note_id = note['meta']['id']
                 if note_id == exclude_id:
@@ -813,6 +818,10 @@ class Vault:
                                             'reason': '已发布的关系，见回执。'} for link in note['meta'].get('related', [])]},
                     'note': '该记录已发布，不生成新提议。'}
         raw = note['body'].decode('utf-8')
+        if not raw.strip():
+            raw = note['meta'].get('title') or note['path'].stem
+            if not isinstance(raw, str) or not raw.strip():
+                raise VaultError('请先填写标题或正文，再重试建议。')
         candidates = self.candidates(note_id)
         recalled = self.recall(raw, note_id)
         allowed = {target: sha(candidates[target]['bytes']) for target in recalled}

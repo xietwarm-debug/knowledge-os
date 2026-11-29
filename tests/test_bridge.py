@@ -90,6 +90,28 @@ class BridgeTests(unittest.TestCase):
         _, after = self.run_bridge('stats')
         self.assertEqual(after['pending'], before['pending'] - 1)
 
+    def test_title_only_private_note_with_unregistered_neighbors(self):
+        from unittest.mock import Mock, patch
+        from types import SimpleNamespace
+        from services.vault_core import Vault
+        from tools.bridge import cmd_pending
+
+        vault = Vault(self.vault)
+        (self.vault / 'Notes/普通草稿.md').write_text('未登记', encoding='utf-8')
+        relative = 'Inbox/合成食谱.md'
+        (self.vault / relative).write_bytes(b'')
+        _, registered = self.run_bridge('register', stdin=relative)
+        note_id = registered['note_id']
+        client = Mock()
+        with patch('services.model_adapter.build_client', return_value=(client, 'test')):
+            item, = cmd_pending(vault, SimpleNamespace(note=note_id))['items']
+        self.assertEqual(item['title'], '合成食谱')
+        self.assertEqual(item['privacy'], 'private')
+        self.assertEqual(item['suggested_links'], [])
+        self.assertEqual(item['remote_status'], 'not_requested')
+        self.assertFalse(client.mock_calls)
+        self.assertEqual(vault.find(note_id)['body'], b'')
+
     def test_approve_records_a_receipt_and_keeps_the_body(self):
         body = '现金流紧张但账面盈利'
         _, cap = self.run_bridge('capture', '--privacy', 'synthetic', stdin=body)
