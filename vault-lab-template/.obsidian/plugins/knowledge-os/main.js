@@ -392,6 +392,18 @@ class ReviewView extends ItemView {
     }
     card.createEl('p', { text: item.excerpt, cls: 'kos-excerpt' });
 
+    if (item.proposal_status === 'rejected' || item.proposal_status === 'consumed') {
+      card.createEl('p', {text: item.proposal_status === 'rejected'
+        ? '已拒绝这份建议，笔记保留在收件箱。' : '这份建议已处理，笔记目前待审核。'});
+      const next = card.createEl('button', {text: '重新生成建议'});
+      next.onclick = async () => {
+        next.disabled = true;
+        const result = await this.plugin.bridge.propose(item.note_id);
+        if (result.ok) await this.render();
+        else { next.disabled = false; new Notice(friendlyError(result.error)); }
+      };
+      return;
+    }
     if (item.error) {
       card.createEl('p', { text: friendlyError(item.error), cls: 'kos-error' });
       const retry = card.createDiv({ cls: 'kos-actions' });

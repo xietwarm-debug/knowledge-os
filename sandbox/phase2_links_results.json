@@ -1,0 +1,133 @@
+{
+  "matches": 9,
+  "predicted": 9,
+  "gold": 9,
+  "precision": 1.0,
+  "recall": 1.0,
+  "rows": [
+    {
+      "kind": "positive",
+      "query": "回款账期又拉长了。",
+      "expected": [
+        "Notes/现金流.md"
+      ],
+      "resolved": [
+        "Notes/现金流.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "旧文中说的周转资金需要多少？",
+      "expected": [
+        "Notes/现金流.md"
+      ],
+      "resolved": [
+        "Notes/现金流.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "用余弦相似度查找接近的句子。",
+      "expected": [
+        "Notes/向量检索.md"
+      ],
+      "resolved": [
+        "Notes/向量检索.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "把食堂剩菜量按周统计。",
+      "expected": [
+        "Notes/食物浪费.md"
+      ],
+      "resolved": [
+        "Notes/食物浪费.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "冷藏车温控报警后如何交接？",
+      "expected": [
+        "Notes/冷链物流.md"
+      ],
+      "resolved": [
+        "Notes/冷链物流.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "电网调峰会怎样影响峰谷电价？",
+      "expected": [
+        "Notes/电力供应.md",
+        "Notes/能源经济学.md"
+      ],
+      "resolved": [
+        "Notes/电力供应.md",
+        "Notes/能源经济学.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "想再看《合成课程·交通流模拟》里的路口动画。",
+      "expected": [
+        "Sources/合成课程·交通流模拟.md"
+      ],
+      "resolved": [
+        "Sources/合成课程·交通流模拟.md"
+      ]
+    },
+    {
+      "kind": "positive",
+      "query": "阅读《合成论文·水分活度综述》后重新设计实验。",
+      "expected": [
+        "Sources/合成论文·水分活度综述.md"
+      ],
+      "resolved": [
+        "Sources/合成论文·水分活度综述.md"
+      ]
+    },
+    {
+      "kind": "hard_negative",
+      "query": "展览作品《冷链》的画框要多宽？",
+      "expected": [],
+      "resolved": []
+    },
+    {
+      "kind": "hard_negative",
+      "query": "油画的冷链配色该如何调整？",
+      "expected": [],
+      "resolved": []
+    },
+    {
+      "kind": "hard_negative",
+      "query": "明信片上写着 raining today。",
+      "expected": [],
+      "resolved": []
+    },
+    {
+      "kind": "hard_negative",
+      "query": "英语练习：这句话里的 chair 是名词吗？",
+      "expected": [],
+      "resolved": []
+    },
+    {
+      "kind": "no_target",
+      "query": "木刻印章应该用哪种纸试印？",
+      "expected": [],
+      "resolved": []
+    },
+    {
+      "kind": "no_target",
+      "query": "记录今天听到的一段方言。",
+      "expected": [],
+      "resolved": []
+    },
+    {
+      "kind": "no_target",
+      "query": "比较两种花盆的釉色。",
+      "expected": [],
+      "resolved": []
+    }
+  ]
+}

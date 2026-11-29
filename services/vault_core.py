@@ -43,6 +43,14 @@ def json_hash(obj):
     return sha(json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'))
 
 
+def contains_term(text, term):
+    """ASCII aliases such as AI must stand alone even when adjacent to Chinese."""
+    if term.isascii():
+        return re.search(r'(?<![a-z0-9_])' + re.escape(term) + r'(?![a-z0-9_])',
+                         text, flags=re.IGNORECASE | re.ASCII) is not None
+    return term.casefold() in text.casefold()
+
+
 def scalar(value):
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False)
@@ -791,15 +799,40 @@ class Vault:
     def recall(self, raw, exclude_id):
         candidates = self.candidates(exclude_id)
         scores = {}
+        # A book-title citation can identify a registered source with no topics.
+        cited = set(re.findall(r'《([^《》\r\n]+)》', raw))
+        direct = {nid for nid, note in candidates.items() if note['meta']['type'] == 'source'
+                  and (note['path'].stem in cited or safe_title(note) in cited)}
+        # Explicit names also work for cards outside the controlled topic list.
+        # Short/common terms and aliases shared by multiple cards cannot establish identity.
+        names = {}
+        for nid, note in candidates.items():
+            aliases = note['meta'].get('aliases', [])
+            if not isinstance(aliases, list):
+                aliases = [aliases]
+            for name in (safe_title(note), *aliases):
+                if isinstance(name, str) and len(name.strip()) >= 3 and contains_term(raw, name):
+                    names.setdefault(name.casefold(), set()).add(nid)
+        suppressed = set()
         for topic in self.registry['approved_topics']:
-            matched = [term for term in [topic['label'], *topic['aliases'], *topic['triggers']] if term.lower() in raw.lower()]
-            if not matched or any(cue in raw for cue in topic['negative']):
+            matched = [term for term in [topic['label'], *topic['aliases'], *topic['triggers']] if contains_term(raw, term)]
+            if any(cue in raw for cue in topic['negative']):
+                suppressed.update(nid for nid, note in candidates.items()
+                                  if topic['id'] in note['meta'].get('topics', [])
+                                  or safe_title(note) == topic['label'])
+                continue
+            if not matched:
                 continue
             for note_id, note in candidates.items():
                 meta = note['meta']
-                if topic['id'] in meta.get('topics', []) or any(term.lower() in (note['body'].decode('utf-8') + str(meta.get('aliases', []))).lower() for term in [topic['label'], *topic['aliases']]):
+                if topic['id'] in meta.get('topics', []) or any(contains_term(note['body'].decode('utf-8') + str(meta.get('aliases', [])), term) for term in [topic['label'], *topic['aliases']]):
                     scores[note_id] = max(scores.get(note_id, 0), sum(len(x) for x in matched))
-        return [note_id for note_id, _ in sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))[:5]]
+        for name, ids in names.items():
+            if len(ids) == 1:
+                nid, = ids
+                if nid not in suppressed:
+                    scores[nid] = max(scores.get(nid, 0), len(name))
+        return sorted(direct | scores.keys(), key=lambda nid: (nid not in direct, -scores.get(nid, 0), nid))[:5]
 
     def propose(self, note_id, remote=None, allow_private=False):
         with self.locked():
@@ -826,7 +859,7 @@ class Vault:
         recalled = self.recall(raw, note_id)
         allowed = {target: sha(candidates[target]['bytes']) for target in recalled}
         topics = sorted({topic['id'] for topic in self.registry['approved_topics']
-                         if any(term.lower() in raw.lower() for term in [topic['label'], *topic['aliases'], *topic['triggers']])
+                         if any(contains_term(raw, term) for term in [topic['label'], *topic['aliases'], *topic['triggers']])
                          and not any(cue in raw for cue in topic['negative'])})
         topic_domains = [d for topic in self.registry['approved_topics'] if topic['id'] in topics for d in topic['domains']]
         domains = sorted(set(topic_domains))[:3]
@@ -835,7 +868,7 @@ class Vault:
         title = raw.strip().splitlines()[0][:80]
         response = {'suggested_title': title, 'type': kind, 'statement_kind': statement, 'domain_ids': domains,
                     'approved_topic_ids': topics, 'topic_suggestions': [], 'verification': 'unverified',
-                    'links': [{'target_id': target, 'relation': 'related', 'reason': '命中受控主题或概念别名，请核对实际语境。'} for target in recalled]}
+                    'links': [{'target_id': target, 'relation': 'related', 'reason': '主题词、别名或文中引用的资料标题匹配，请核对实际语境。'} for target in recalled]}
         validate_response(response, allowed, self.registry)
         model_id = 'local-controlled-rules-v1'
         remote_status = 'not_requested'
@@ -873,7 +906,7 @@ class Vault:
     def _local_response(raw, kind, statement, title, domains, topics, recalled):
         return {'suggested_title': title, 'type': kind, 'statement_kind': statement, 'domain_ids': domains,
                 'approved_topic_ids': topics, 'topic_suggestions': [], 'verification': 'unverified',
-                'links': [{'target_id': target, 'relation': 'related', 'reason': '命中受控主题或概念别名，请核对实际语境。'} for target in recalled]}
+                'links': [{'target_id': target, 'relation': 'related', 'reason': '主题词、别名或文中引用的资料标题匹配，请核对实际语境。'} for target in recalled]}
 
     def _write_proposal(self, note_id, note, allowed, response, model_id, remote_status, error=None):
         validate_response(response, allowed, self.registry)

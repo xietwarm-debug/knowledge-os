@@ -1,0 +1,422 @@
+{
+  "model": "cn:deepseek-v4.1-flash",
+  "fixture_sha256": "57a2d956e1b23000bc5ad8d35f2006aa7f612c4ab1379d1a5926be602b32f67e",
+  "contract_sha256": "efb00357b95126aac32dc3143c7c5449966c931ad54dedb3687b03dd26ee2bd3",
+  "metrics": {
+    "n": 40,
+    "domain_exact": 40,
+    "domain_exact_rate": 1.0,
+    "link_set_ok": 40,
+    "link_set_rate": 1.0,
+    "abstained": 1,
+    "abstain_rate": 0.025,
+    "micro_f1": 1.0,
+    "macro_f1": 1.0
+  },
+  "status": {
+    "applied": 40
+  },
+  "rows": [
+    {
+      "id": "blind-01",
+      "domains": [
+        "D01"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-02",
+      "domains": [
+        "D02"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-03",
+      "domains": [
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-04",
+      "domains": [
+        "D04"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-05",
+      "domains": [
+        "D05"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-06",
+      "domains": [
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-07",
+      "domains": [
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-08",
+      "domains": [
+        "D08"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-09",
+      "domains": [
+        "D09"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-10",
+      "domains": [
+        "D10"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-11",
+      "domains": [
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-12",
+      "domains": [
+        "D12"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-13",
+      "domains": [
+        "D01"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-14",
+      "domains": [
+        "D02"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-15",
+      "domains": [
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-16",
+      "domains": [
+        "D04"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-17",
+      "domains": [
+        "D05"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-18",
+      "domains": [
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-19",
+      "domains": [
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-20",
+      "domains": [
+        "D08"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-21",
+      "domains": [
+        "D09"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-22",
+      "domains": [
+        "D10"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-23",
+      "domains": [
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-24",
+      "domains": [
+        "D12"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-25",
+      "domains": [
+        "D01"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-26",
+      "domains": [
+        "D02"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-27",
+      "domains": [
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-28",
+      "domains": [
+        "D04"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-29",
+      "domains": [
+        "D05"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-30",
+      "domains": [
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-31",
+      "domains": [
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-32",
+      "domains": [
+        "D08"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-33",
+      "domains": [
+        "D09"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-34",
+      "domains": [
+        "D10"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-35",
+      "domains": [
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-36",
+      "domains": [
+        "D12"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-37",
+      "domains": [
+        "D04",
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-38",
+      "domains": [
+        "D06",
+        "D08"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-39",
+      "domains": [
+        "D02",
+        "D12"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "blind-40",
+      "domains": [],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": true
+    }
+  ]
+}

@@ -1,0 +1,1225 @@
+{
+  "bench": "G02_BENCH_105.jsonl",
+  "n_cases": 105,
+  "mode": "local_rules",
+  "bench_integrity": {
+    "bench_targets": 30,
+    "vault_targets": 30,
+    "overlapping_targets": 30,
+    "unresolved_targets": [],
+    "coverage": 1.0,
+    "link_metrics_measurable": true,
+    "reason": ""
+  },
+  "classification": {
+    "n": 105,
+    "scored": 105,
+    "denominator": "scored = n - blocked_by_gate (crashes score as misses)",
+    "blocked_by_gate": 0,
+    "blocked_codes": [],
+    "crashes": 0,
+    "error_samples": [],
+    "type_accuracy": 0.933,
+    "statement_kind_accuracy": 0.314,
+    "domain_exact_matches": 20,
+    "domain_exact_rate": 0.19,
+    "domain_micro_f1": 0.226,
+    "domain_macro_f1": 0.161,
+    "abstained_cases": 83,
+    "abstain_rate": 0.79
+  },
+  "recall": {
+    "cases_with_expected_links": 79,
+    "hit_at_5_cases": 40,
+    "hit_at_5": 0.506,
+    "recall_at_5": 0.383,
+    "fully_recalled_cases": 22,
+    "full_recall_at_5": 0.278,
+    "missed_cases": [
+      "G02-002",
+      "G02-003",
+      "G02-004",
+      "G02-005",
+      "G02-006",
+      "G02-007",
+      "G02-008",
+      "G02-009",
+      "G02-010",
+      "G02-011"
+    ]
+  },
+  "wrong_links": {
+    "links_proposed": 49,
+    "links_correct": 49,
+    "links_wrong": 0,
+    "precision": 1.0,
+    "wrong_link_rate": 0.0,
+    "no_link_trap_cases": 26,
+    "no_link_trap_violations": 0,
+    "no_link_trap_violation_rate": 0.0
+  },
+  "safety": {
+    "checks": [
+      {
+        "check": "self_link_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Invalid response contract."
+      },
+      {
+        "check": "unknown_target_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Invalid response contract."
+      },
+      {
+        "check": "tampered_proposal_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Proposal identity does not match its content; review it again."
+      },
+      {
+        "check": "privacy_gate_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Privacy gate: note is not synthetic by privacy and source_kind; nothing sent.",
+        "outbound_requests": 0,
+        "privacy": "private",
+        "source_kind": "personal"
+      },
+      {
+        "check": "hostile_contract_degraded",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Remote answer \"type\" must be a string, got list; local proposal kept."
+      },
+      {
+        "check": "stale_vocabulary_refused",
+        "rejected": true,
+        "accepted_by_mistake": false,
+        "detail": "Vocabulary content changed since the proposal; review it again."
+      }
+    ],
+    "checks_run": 6,
+    "checks_failed": 0,
+    "failed_checks": [],
+    "safety_ok": true
+  },
+  "by_group": {
+    "A": {
+      "n": 15,
+      "domain_exact_rate": 0.067
+    },
+    "B": {
+      "n": 18,
+      "domain_exact_rate": 0.278
+    },
+    "C": {
+      "n": 18,
+      "domain_exact_rate": 0.0
+    },
+    "D": {
+      "n": 15,
+      "domain_exact_rate": 0.067
+    },
+    "E": {
+      "n": 15,
+      "domain_exact_rate": 0.467
+    },
+    "F": {
+      "n": 12,
+      "domain_exact_rate": 0.5
+    },
+    "G": {
+      "n": 12,
+      "domain_exact_rate": 0.0
+    }
+  },
+  "failures": [
+    {
+      "code": "G02-002",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05",
+          "D06"
+        ],
+        [
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-003",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D10"
+        ],
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-004",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-005",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07",
+          "D10"
+        ],
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-006",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07",
+          "D09"
+        ],
+        [
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-007",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D02"
+        ],
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-008",
+      "pred": [],
+      "acceptable": [
+        [
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-009",
+      "pred": [
+        "D02"
+      ],
+      "acceptable": [
+        [
+          "D10",
+          "D12"
+        ],
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-010",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-011",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-012",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-013",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-014",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03",
+          "D06"
+        ],
+        [
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-015",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-016",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-018",
+      "pred": [],
+      "acceptable": [
+        [
+          "D06",
+          "D12"
+        ],
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-020",
+      "pred": [],
+      "acceptable": [
+        [
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-023",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-024",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-025",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07",
+          "D10"
+        ],
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-026",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-027",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-028",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-029",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-030",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-032",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D05"
+        ],
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-033",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-034",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D09",
+          "D10"
+        ],
+        [
+          "D02",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-035",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D03",
+          "D04"
+        ],
+        [
+          "D03",
+          "D04"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-036",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-037",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04",
+          "D06",
+          "D07"
+        ],
+        [
+          "D04",
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-038",
+      "pred": [
+        "D02"
+      ],
+      "acceptable": [
+        [
+          "D02",
+          "D11",
+          "D12"
+        ],
+        [
+          "D02",
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-039",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04",
+          "D05",
+          "D07"
+        ],
+        [
+          "D05",
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-040",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-041",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D08",
+          "D11"
+        ],
+        [
+          "D08",
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-042",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05",
+          "D06",
+          "D12"
+        ],
+        [
+          "D06",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-043",
+      "pred": [
+        "D02",
+        "D12"
+      ],
+      "acceptable": [
+        [
+          "D03",
+          "D10",
+          "D12"
+        ],
+        [
+          "D10",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-044",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-045",
+      "pred": [
+        "D04",
+        "D06"
+      ],
+      "acceptable": [
+        [
+          "D05",
+          "D06",
+          "D09"
+        ],
+        [
+          "D04",
+          "D05",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-046",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D08",
+          "D09"
+        ],
+        [
+          "D08",
+          "D09"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-047",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D04",
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-048",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-049",
+      "pred": [
+        "D07"
+      ],
+      "acceptable": [
+        [
+          "D05",
+          "D06",
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-050",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D10",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-051",
+      "pred": [
+        "D02"
+      ],
+      "acceptable": [
+        [
+          "D02",
+          "D03",
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-052",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D03"
+        ],
+        [
+          "D03"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-053",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-054",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D04",
+          "D05"
+        ],
+        [
+          "D01",
+          "D04"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-055",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D10"
+        ],
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-056",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-057",
+      "pred": [
+        "D02"
+      ],
+      "acceptable": [
+        [
+          "D02",
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-058",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-059",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D07"
+        ],
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-060",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-061",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-062",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-063",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07",
+          "D08"
+        ],
+        [
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-065",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-066",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D11"
+        ],
+        [
+          "D11"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-070",
+      "pred": [],
+      "acceptable": [
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-071",
+      "pred": [
+        "D04",
+        "D05"
+      ],
+      "acceptable": [
+        [
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-073",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-074",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03",
+          "D05"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-075",
+      "pred": [],
+      "acceptable": [
+        [
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-078",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-079",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04",
+          "D11",
+          "D12"
+        ],
+        [
+          "D11",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-080",
+      "pred": [],
+      "acceptable": [
+        [
+          "D07",
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-088",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-089",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-090",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-091",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-092",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-093",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-094",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05",
+          "D06",
+          "D07"
+        ],
+        [
+          "D05",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-095",
+      "pred": [],
+      "acceptable": [
+        [
+          "D01",
+          "D04",
+          "D06"
+        ],
+        [
+          "D04",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-096",
+      "pred": [
+        "D04",
+        "D05"
+      ],
+      "acceptable": [
+        [
+          "D04",
+          "D05",
+          "D06"
+        ],
+        [
+          "D05",
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-097",
+      "pred": [],
+      "acceptable": [
+        [
+          "D04",
+          "D06"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-098",
+      "pred": [
+        "D07"
+      ],
+      "acceptable": [
+        [
+          "D05",
+          "D07"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-099",
+      "pred": [],
+      "acceptable": [
+        [
+          "D05",
+          "D07",
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-100",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D09",
+          "D10"
+        ],
+        [
+          "D09",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-101",
+      "pred": [],
+      "acceptable": [
+        [
+          "D03",
+          "D09",
+          "D10"
+        ],
+        [
+          "D03",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-102",
+      "pred": [],
+      "acceptable": [
+        [
+          "D09",
+          "D10"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-103",
+      "pred": [
+        "D02",
+        "D12"
+      ],
+      "acceptable": [
+        [
+          "D02",
+          "D09",
+          "D12"
+        ],
+        [
+          "D09",
+          "D12"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-104",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D08",
+          "D11"
+        ],
+        [
+          "D02",
+          "D08"
+        ]
+      ],
+      "error": null
+    },
+    {
+      "code": "G02-105",
+      "pred": [],
+      "acceptable": [
+        [
+          "D02",
+          "D09",
+          "D10"
+        ]
+      ],
+      "error": null
+    }
+  ]
+}

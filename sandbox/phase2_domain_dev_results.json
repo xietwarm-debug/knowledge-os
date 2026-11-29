@@ -1,0 +1,82 @@
+{
+  "model": "cn:deepseek-v4.1-flash",
+  "fixture_sha256": "4506b68555b605c205e74e286ec7662a0f66e3623786030e6ba979bc44608af6",
+  "contract_sha256": "efb00357b95126aac32dc3143c7c5449966c931ad54dedb3687b03dd26ee2bd3",
+  "metrics": {
+    "n": 6,
+    "domain_exact": 6,
+    "domain_exact_rate": 1.0,
+    "link_set_ok": 6,
+    "link_set_rate": 1.0,
+    "abstained": 0,
+    "abstain_rate": 0.0,
+    "micro_f1": 1.0,
+    "macro_f1": 1.0
+  },
+  "status": {
+    "applied": 6
+  },
+  "rows": [
+    {
+      "id": "dev-01",
+      "domains": [
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "dev-02",
+      "domains": [
+        "D04"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "dev-03",
+      "domains": [
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "dev-04",
+      "domains": [
+        "D10"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "dev-05",
+      "domains": [
+        "D08"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "dev-06",
+      "domains": [
+        "D02",
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    }
+  ]
+}
