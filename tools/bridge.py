@@ -90,9 +90,18 @@ def read_body():
 # ------------------------------------------------------------------ commands
 def cmd_capture(vault, args):
     body = read_body()
+    title = None
+    if getattr(args, 'structured', False):
+        try:
+            fields = json.loads(body)
+        except ValueError:
+            raise VaultError('记录格式有误。') from None
+        if not isinstance(fields, dict) or not isinstance(fields.get('body'), str):
+            raise VaultError('请填写正文。')
+        title, body = fields.get('title'), fields['body']
     if not body or not body.strip():
         raise VaultError('Capture needs some text.')
-    note_id = vault.capture(body, args.privacy, readable_name=True)
+    note_id = vault.capture(body, args.privacy, readable_name=True, title=title)
     return {'ok': True, 'note_id': note_id, 'privacy': args.privacy,
             'bytes': len(body.encode('utf-8')),
             'whitespace_preserved': True,
@@ -130,10 +139,42 @@ def _pending_note_summary(vault, note_id, note, proposal):
     }
 
 
+def cmd_preview(vault, args):
+    from services.vault_core import check_uuid
+    import re
+    check_uuid(args.journal)
+    root = 'System/conflicts/' + args.journal
+    meta = vault.read_json(vault.path(root + '/meta.json'))
+    versions = []
+    for role in ('current', 'original', 'intended'):
+        choices = [o for o in meta.get('observations', []) if o.get('role') == role]
+        if not choices:
+            continue
+        digest = choices[-1].get('sha', '')
+        if not re.fullmatch(r'[a-f0-9]{64}', digest):
+            raise VaultError('版本摘要无效。')
+        data = vault.read_bytes(vault.path(f'{root}/versions/{digest}.bin'))
+        if sha(data) != digest:
+            raise VaultError('版本内容未通过校验。')
+        versions.append({'role': role, 'text': data.decode('utf-8', errors='replace')})
+    return {'ok': True, 'versions': versions}
+
+
+def cmd_register(vault, args):
+    relative = read_body()
+    if not relative.startswith('Inbox/') or len(Path(relative).parts) != 2:
+        raise VaultError('请选择灵感收件箱中的笔记。')
+    with vault.locked():
+        result = vault.register(relative, 'private')
+    return {'ok': True, **result}
+
+
 def cmd_pending(vault, args):
     """Queue view: pending, deferred, published and conflicts, with real counts."""
     queue = {'pending': [], 'deferred': [], 'published': [], 'conflicts': []}
     for note_id, path in vault._index_by_id().items():
+        if getattr(args, 'note', None) and args.note != note_id:
+            continue
         note = read_note_bytes(vault.read_bytes(path), path)
         status = note['meta']['ai_status']
         review_path = vault.path(f'Reviews/{note_id}.json')
@@ -179,6 +220,8 @@ def cmd_pending(vault, args):
             try:
                 meta = json.loads(meta_path.read_text(encoding='utf-8'))
             except ValueError:
+                continue
+            if meta.get('resolutions') or (getattr(args, 'note', None) and args.note != meta.get('note_id')):
                 continue
             queue['conflicts'].append({
                 'journal_id': entry.name,
@@ -271,9 +314,15 @@ def cmd_search(vault, args):
 
 def cmd_stats(vault, args):
     index = vault._index_by_id()
-    pending = [n for n, p in index.items()
-               if read_note_bytes(vault.read_bytes(p), p)['meta']['ai_status'] == 'pending']
-    return {'ok': True, 'notes': len(index), 'pending': len(pending),
+    pending = 0
+    for note_id, path in index.items():
+        if read_note_bytes(vault.read_bytes(path), path)['meta']['ai_status'] != 'pending':
+            continue
+        review_path = vault.path(f'Reviews/{note_id}.json')
+        if review_path.exists() and vault.read_json(review_path).get('status') == 'deferred':
+            continue
+        pending += 1
+    return {'ok': True, 'notes': len(index), 'pending': pending,
             'pending_registrations': vault.pending_registrations(),
             'domains': len(vault.registry['domains']),
             'topics': len(vault.registry['approved_topics'])}
@@ -320,7 +369,7 @@ def cmd_test_model(vault, args):
                 'error': f'{type(exc).__name__}: {exc}'[:300]}
 
 
-COMMANDS = {'capture': cmd_capture, 'pending': cmd_pending, 'propose': cmd_propose,
+COMMANDS = {'preview': cmd_preview, 'register': cmd_register, 'capture': cmd_capture, 'pending': cmd_pending, 'propose': cmd_propose,
             'review': cmd_review, 'revoke': cmd_revoke, 'resolve': cmd_resolve,
             'search': cmd_search, 'stats': cmd_stats, 'engine': cmd_engine,
             'test-model': cmd_test_model}
@@ -332,9 +381,12 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
 
     p = sub.add_parser('capture')
+    p.add_argument('--structured', action='store_true')
     p.add_argument('--privacy', default='private', choices=list(PRIVACY))
 
-    sub.add_parser('pending')
+    sub.add_parser('preview').add_argument('--journal', required=True)
+    sub.add_parser('register')
+    sub.add_parser('pending').add_argument('--note')
 
     p = sub.add_parser('propose')
     p.add_argument('--note', required=True)

@@ -101,3 +101,8 @@
   cursor: pointer;
   font-weight: 600;
 }
+
+.kos-field { display: grid; gap: .4rem; margin-block: .85rem; }
+.kos-field > input, .kos-field > textarea { width: 100%; }
+
+.kos-reader {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;padding:.65rem 1rem;border-bottom:1px solid var(--background-modifier-border);flex:none}.kos-reader strong{margin-inline-end:auto}

@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_FIELDS = {'id', 'schema_version', 'created', 'type', 'domains', 'topics', 'source_kind',
                  'verification', 'understanding', 'ai_status', 'privacy'}
-OPTIONAL_FIELDS = {'statement_kind', 'source_ref', 'aliases', 'review_ref', 'related'}
+OPTIONAL_FIELDS = {'title', 'statement_kind', 'source_ref', 'aliases', 'review_ref', 'related'}
 TYPES = {'idea', 'question', 'concept', 'source', 'research'}
 STATEMENTS = {'unspecified', 'question', 'opinion', 'hypothesis', 'factual_claim'}
 RELATIONS = {'related', 'example_of', 'extends', 'contrasts_with'}
@@ -512,6 +512,9 @@ def plain_text(value, limit=160):
 def safe_title(note):
     lines = note['body'].decode('utf-8').splitlines()
     title = next((line.lstrip('# ').strip() for line in lines if line.strip()), note['meta']['id'])
+    explicit = note['meta'].get('title')
+    if isinstance(explicit, str) and explicit.strip():
+        title = explicit.strip()
     return title.replace('[', '（').replace(']', '）').replace('|', '／').replace('\r', ' ').replace('\n', ' ')[:80]
 
 
@@ -732,7 +735,9 @@ class Vault:
             if meta.get(key) in (None, '', []):
                 meta[key] = default
         meta['created'] = meta.get('created') if isinstance(meta.get('created'), str) and meta.get('created') else now()
-        meta['source_kind'] = meta.get('source_kind') if meta.get('source_kind') else ('synthetic' if privacy == 'synthetic' else 'personal')
+        meta['privacy'] = privacy
+        meta['source_kind'] = 'personal' if privacy == 'private' else 'synthetic'
+        meta.setdefault('title', path.stem)
         meta['id'] = note_id
         unknown = {k: v for k, v in meta.items() if k not in SCHEMA_FIELDS | OPTIONAL_FIELDS}
         for k in unknown:
@@ -742,7 +747,7 @@ class Vault:
         atomic_write(path, write_document(note, meta), data)
         return {'note_id': note_id, 'status': 'registered', 'path': relative}
 
-    def capture(self, raw, privacy='private', *, readable_name=False):
+    def capture(self, raw, privacy='private', *, readable_name=False, title=None):
         if privacy not in ('private', 'synthetic') or not isinstance(raw, str) or not raw.strip():
             raise VaultError('Capture requires nonempty text and private/synthetic privacy.')
         if len(raw.encode('utf-8')) > 65536:
@@ -751,10 +756,16 @@ class Vault:
         meta = {'id': note_id, 'schema_version': 1, 'created': now(), 'type': 'idea', 'domains': [],
                 'topics': [], 'source_kind': 'synthetic' if privacy == 'synthetic' else 'personal',
                 'verification': 'unverified', 'understanding': 'not_assessed', 'ai_status': 'pending', 'privacy': privacy}
+        if title is not None:
+            if not isinstance(title, str) or len(title) > 80 or any(ord(c) < 32 for c in title):
+                raise VaultError('标题须为一行，最多 80 个字符。')
+            title = title.strip()
+            if title:
+                meta['title'] = title
         body = raw.encode('utf-8')
         stem = note_id
         if readable_name:
-            first_line = raw.strip().splitlines()[0]
+            first_line = title or raw.strip().splitlines()[0]
             stem = re.sub(r'[<>:"/\\|?*#^\[\]\x00-\x1f]', ' ', first_line)
             stem = ' '.join(stem.split())[:48].strip(' .') or '随手记'
             if re.match(r'^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)', stem, re.I):

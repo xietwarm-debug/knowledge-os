@@ -26,7 +26,7 @@ def install(vault_path):
     obsidian = vault / '.obsidian'
     target = obsidian / 'plugins' / PLUGIN_ID
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('manifest.json', 'main.js', 'styles.css'):
+    for name in ('manifest.json', 'main.js', 'reader.js', 'styles.css'):
         shutil.copy2(SOURCE / name, target / name)
     enabled_path = obsidian / 'community-plugins.json'
     enabled = []

@@ -34,6 +34,20 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(proc.stdout.strip(), f'no JSON output for {args}: {proc.stderr[:300]}')
         return proc.returncode, json.loads(proc.stdout)
 
+    def test_explicit_title_is_searchable_and_separate_from_original_body(self):
+        from services.vault_core import Vault
+        body = '  第一行不是标题。\n第二行  '
+        code, out = self.run_bridge('capture', '--structured', stdin=json.dumps(
+            {'title': '独立标题', 'body': body}, ensure_ascii=False))
+        self.assertEqual(code, 0, out)
+        note = Vault(self.vault).find(out['note_id'])
+        self.assertEqual(note['body'], body.encode())
+        self.assertEqual(note['path'].stem, '独立标题')
+        _, found = self.run_bridge('search', '--query', '独立标题')
+        self.assertEqual(found['items'][0]['title'], '独立标题')
+        _, pending = self.run_bridge('pending')
+        self.assertEqual(next(i for i in pending['items'] if i['note_id'] == out['note_id'])['title'], '独立标题')
+
     def test_capture_creates_a_registered_inbox_note(self):
         code, out = self.run_bridge('capture', stdin='这家店现金流为什么紧张？')
         self.assertEqual(code, 0, out)
@@ -42,6 +56,39 @@ class BridgeTests(unittest.TestCase):
         _, queue = self.run_bridge('pending')
         titles = [i['title'] for i in queue['items']]
         self.assertTrue(any('现金流' in t for t in titles), titles)
+
+    def test_native_note_review_stays_focused_and_preserves_body(self):
+        from services.vault_core import Vault
+        vault = Vault(self.vault)
+        path = 'Inbox/测试店铺.md'
+        body = '  现金流紧张但账面盈利\r\n第二行  '.encode()
+        (self.vault / path).write_bytes(body)
+        _, first = self.run_bridge('register', stdin=path)
+        _, again = self.run_bridge('register', stdin=path)
+        note_id = first['note_id']
+        self.assertEqual(again['note_id'], note_id)
+        _, queue = self.run_bridge('pending', '--note', note_id)
+        self.assertEqual(queue['count'], 1)
+        item, = queue['items']
+        self.assertEqual(item['title'], '测试店铺')
+        self.assertEqual(vault.find(note_id)['meta']['privacy'], 'private')
+        code, result = self.run_bridge('review', '--note', note_id, '--proposal',
+                                       item['proposal_id'], '--action', 'approve-all')
+        self.assertEqual(code, 0, result)
+        _, queue = self.run_bridge('pending', '--note', note_id)
+        published, = queue['queue']['published']
+        self.assertTrue(published['related'])
+        self.assertEqual(vault.find(note_id)['body'], body)
+
+    def test_deferring_removes_one_item_from_home_count(self):
+        _, cap = self.run_bridge('capture', stdin='测试稍后处理')
+        _, queue = self.run_bridge('pending', '--note', cap['note_id'])
+        _, before = self.run_bridge('stats')
+        code, out = self.run_bridge('review', '--note', cap['note_id'], '--proposal',
+                                    queue['items'][0]['proposal_id'], '--action', 'defer')
+        self.assertEqual(code, 0, out)
+        _, after = self.run_bridge('stats')
+        self.assertEqual(after['pending'], before['pending'] - 1)
 
     def test_approve_records_a_receipt_and_keeps_the_body(self):
         body = '现金流紧张但账面盈利'
