@@ -1,7 +1,7 @@
 **打开中文工作台**　Windows 双击「打开知识工作台.pyw」，或在 Obsidian 中打开本工程的 Knowledge-OS-Lab 文件夹。详见[知识工作台使用指南](docs/知识工作台使用指南.md)。
 # Knowledge OS · 桌面试用
 
-**Phase 1 已按 Windows 桌面主流程收尾，当前试用版本为 `3b2d21d`，Phase 2 暂缓。** 桌面试用使用独立实验库 `Knowledge-OS-Lab`，需要 Obsidian 和 Python 3.10+。试用范围与待验收项目见[项目状态](docs/STATUS.md)。
+**Phase 1 的 Windows 桌面主流程已收尾。Phase 2 已启动，首批聚焦分类、关联和审核。** 桌面试用使用独立实验库 `Knowledge-OS-Lab`，需要 Obsidian 和 Python 3.10+。各项实测结果见[项目状态](docs/STATUS.md)。
 
 ## 1. Windows 快速开始（DeepSeek Harness）
 

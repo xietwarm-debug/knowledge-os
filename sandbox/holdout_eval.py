@@ -35,7 +35,7 @@ def evaluate(vault, cases, remote=None):
             domain_hit = predicted in acceptable
             predicted_links = {l['target_id'] for l in response['links']}
             expected_links = set(case.get('expected_targets', []))
-            link_correct = predicted_links <= expected_links if expected_links else not predicted_links
+            link_correct = predicted_links == expected_links
             results.append({'id': case['id'], 'domains': predicted, 'domain_ok': domain_hit,
                             'links_ok': link_correct, 'remote_status': proposal.get('remote_status', 'local'),
                             'abstained': not predicted})
@@ -54,9 +54,7 @@ def metrics(results, cases):
     tp = fp = fn = 0
     per_label = {}
     for r in results:
-        if 'domains' not in r:
-            continue
-        pred, gold = set(r['domains']), truth[r['id']]
+        pred, gold = set(r.get('domains', [])), truth[r['id']]
         tp += len(pred & gold); fp += len(pred - gold); fn += len(gold - pred)
         for d in pred | gold:
             s = per_label.setdefault(d, {'tp': 0, 'fp': 0, 'fn': 0})

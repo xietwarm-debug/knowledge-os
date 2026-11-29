@@ -1,0 +1,534 @@
+{
+  "D01": [
+    {
+      "name": "数学与基础科学",
+      "shown": "数学与基础科学",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D02": [
+    {
+      "name": "信息与计算技术",
+      "shown": "信息与计算技术",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D03": [
+    {
+      "name": "生命科学与医疗健康",
+      "shown": "生命科学与医疗健康",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D04": [
+    {
+      "name": "工程、制造与基础设施",
+      "shown": "工程、制造与基础设施",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D05": [
+    {
+      "name": "能源、资源与生态环境",
+      "shown": "能源、资源与生态环境",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D06": [
+    {
+      "name": "农业与食品",
+      "shown": "农业与食品",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D07": [
+    {
+      "name": "经济、金融与商业",
+      "shown": "经济、金融与商业",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D08": [
+    {
+      "name": "政治、法律与国际关系",
+      "shown": "政治、法律与国际关系",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D09": [
+    {
+      "name": "社会、人口与教育",
+      "shown": "社会、人口与教育",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D10": [
+    {
+      "name": "心理、行为与认知",
+      "shown": "心理、行为与认知",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D11": [
+    {
+      "name": "历史、哲学与宗教",
+      "shown": "历史、哲学与宗教",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "D12": [
+    {
+      "name": "文化、艺术与传播",
+      "shown": "文化、艺术与传播",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "世界地图": [
+    {
+      "name": "领域知识",
+      "shown": "领域知识",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "知识清单",
+      "shown": "知识清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "学习中心": [
+    {
+      "name": "待解答问题",
+      "shown": "待解答问题",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "审核队列": [
+    {
+      "name": "待整理记录",
+      "shown": "待整理记录",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "数字图书馆": [
+    {
+      "name": "资料书架",
+      "shown": "资料书架",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "资料清单",
+      "shown": "资料清单",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "灵感宇宙": [
+    {
+      "name": "灵感卡片墙",
+      "shown": "灵感卡片墙",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "时间流",
+      "shown": "时间流",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "待整理",
+      "shown": "待整理",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "已批准",
+      "shown": "已批准",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "按领域浏览",
+      "shown": "按领域浏览",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "研究院": [
+    {
+      "name": "研究课题",
+      "shown": "研究课题",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ],
+  "第二大脑": [
+    {
+      "name": "概念卡片",
+      "shown": "概念卡片",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    },
+    {
+      "name": "按领域浏览",
+      "shown": "按领域浏览",
+      "error": "",
+      "content": true,
+      "menus": {
+        "display": true,
+        "sort": true,
+        "group": true,
+        "filter": true,
+        "properties": true
+      }
+    }
+  ]
+}
