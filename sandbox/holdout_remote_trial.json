@@ -1,0 +1,455 @@
+{
+  "model": "cn:deepseek-v4.1-flash",
+  "metrics": {
+    "n": 40,
+    "domain_exact": 24,
+    "domain_exact_rate": 0.6,
+    "link_set_ok": 40,
+    "link_set_rate": 1.0,
+    "abstained": 1,
+    "abstain_rate": 0.025,
+    "micro_f1": 0.809,
+    "macro_f1": 0.804
+  },
+  "statuses": {
+    "applied": 40
+  },
+  "results": [
+    {
+      "id": "H01",
+      "domains": [
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H02",
+      "domains": [
+        "D07",
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H03",
+      "domains": [
+        "D03",
+        "D05",
+        "D06"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H04",
+      "domains": [
+        "D01",
+        "D09",
+        "D10"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H05",
+      "domains": [
+        "D01",
+        "D04"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H06",
+      "domains": [
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H07",
+      "domains": [
+        "D07",
+        "D08"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H08",
+      "domains": [
+        "D02",
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H09",
+      "domains": [
+        "D09",
+        "D10"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H10",
+      "domains": [
+        "D10",
+        "D12"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H11",
+      "domains": [
+        "D08",
+        "D11"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H12",
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H13",
+      "domains": [
+        "D12"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H14",
+      "domains": [
+        "D02"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H15",
+      "domains": [
+        "D01",
+        "D07"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H16",
+      "domains": [
+        "D04",
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H17",
+      "domains": [
+        "D08",
+        "D09"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H18",
+      "domains": [
+        "D03",
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H19",
+      "domains": [
+        "D05",
+        "D07"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H20",
+      "domains": [
+        "D09",
+        "D10"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H21",
+      "domains": [
+        "D02",
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H22",
+      "domains": [
+        "D09",
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H23",
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H24",
+      "domains": [
+        "D03",
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H25",
+      "domains": [
+        "D07",
+        "D09"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H26",
+      "domains": [
+        "D09",
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H27",
+      "domains": [
+        "D01",
+        "D06"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H28",
+      "domains": [
+        "D02",
+        "D07",
+        "D08"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H29",
+      "domains": [
+        "D03",
+        "D05"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H30",
+      "domains": [
+        "D03",
+        "D09",
+        "D10"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H31",
+      "domains": [
+        "D02",
+        "D04",
+        "D05"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H32",
+      "domains": [
+        "D01",
+        "D04",
+        "D12"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H33",
+      "domains": [
+        "D03"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H34",
+      "domains": [
+        "D11",
+        "D12"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H35",
+      "domains": [
+        "D03",
+        "D06"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H36",
+      "domains": [
+        "D07"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H37",
+      "domains": [
+        "D09",
+        "D11"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H38",
+      "domains": [
+        "D02"
+      ],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H39",
+      "domains": [
+        "D01",
+        "D05"
+      ],
+      "domain_ok": false,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": false
+    },
+    {
+      "id": "H40",
+      "domains": [],
+      "domain_ok": true,
+      "links_ok": true,
+      "remote_status": "applied",
+      "abstained": true
+    }
+  ]
+}
