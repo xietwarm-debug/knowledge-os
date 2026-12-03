@@ -16,6 +16,8 @@ reports/public-input/
 private/
 local-vault/
 local-assets/
+Personal-Vault/
+backups/
 
 **/.obsidian/*
 !**/.obsidian/community-plugins.json
@@ -27,6 +29,7 @@ __pycache__/
 # Runtime lock of the experiment vault (empty file, recreated on demand)
 Knowledge-OS-Lab/System/lab.lock
 vault-lab-template/System/lab.lock*.py[cod]
+**/System/lab.lock
 .venv/
 .pytest_cache/
 node_modules/
@@ -40,5 +43,8 @@ reports/*.zip
 # Test scratch directories
 /tmp*/
 /sandbox/tmp*/
+/sandbox/trial-*/
+/sandbox/restic-drill-*/
+/sandbox/*.local.json
 
 **/.obsidian/plugins/knowledge-os/data.json

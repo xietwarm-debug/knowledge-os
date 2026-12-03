@@ -1,7 +1,8 @@
-**打开中文工作台**　Windows 双击「打开知识工作台.pyw」，或在 Obsidian 中打开本工程的 Knowledge-OS-Lab 文件夹。详见[知识工作台使用指南](docs/知识工作台使用指南.md)。
-# Knowledge OS · 桌面试用
+**Knowledge OS V0.2 桌面可用版**　Windows 双击 **`初始化个人知识库.pyw`**（或 `.bat`）一键创建并打开独立个人知识库；日常双击 **`打开知识工作台.pyw`**（或 **`启动知识工作台.bat`**）直达中文首页。完整说明见 [Knowledge OS V0.2 中文使用指南](docs/知识工作台使用指南.md) 与 [V0.2 交付评审报告](V0.2_RELEASE_REVIEW.md)。
 
-**Phase 1 的 Windows 桌面主流程已收尾。Phase 2 已启动，首批聚焦分类、关联和审核。** 桌面试用使用独立实验库 `Knowledge-OS-Lab`，需要 Obsidian 和 Python 3.10+。各项实测结果见[项目状态](docs/STATUS.md)。
+# Knowledge OS · V0.2 桌面可用版
+
+**V0.2 桌面可用版本已交付。** 包含独立个人知识库初始化、完整十二领域 × 五维分面世界知识地图、灵感宇宙捕获与审核修正闭环、统一知识管理、私人图书馆轻量资料闭环、学习/研究/项目工作台以及 SHA-256 本地安全备份与隔离恢复。需要 Obsidian 和 Python 3.10+，未配置 AI 模型时全部基础功能可离线完整使用。
 
 ## 1. Windows 快速开始（DeepSeek Harness）
 

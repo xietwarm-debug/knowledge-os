@@ -1,7 +1,7 @@
 """Install the bundled Knowledge OS plugin into a vault's .obsidian directory.
 
 Only our own plugin is installed; no third-party code is fetched. Running this on
-the template keeps new experiment vaults ready to use.
+the template keeps new experiment and personal vaults ready to use.
 
     python tools/install_plugin.py --vault Knowledge-OS-Lab
     python tools/install_plugin.py --vault vault-lab-template
@@ -11,12 +11,12 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'plugin' / 'knowledge-os'
 PLUGIN_ID = 'knowledge-os'
+PLUGIN_FILES = ('manifest.json', 'main.js', 'ui.js', 'reader.js', 'styles.css')
 
 
 def install(vault_path):
@@ -26,7 +26,7 @@ def install(vault_path):
     obsidian = vault / '.obsidian'
     target = obsidian / 'plugins' / PLUGIN_ID
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('manifest.json', 'main.js', 'reader.js', 'styles.css'):
+    for name in PLUGIN_FILES:
         shutil.copy2(SOURCE / name, target / name)
     enabled_path = obsidian / 'community-plugins.json'
     enabled = []

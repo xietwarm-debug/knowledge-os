@@ -1,6 +1,5 @@
 {
   "theme": "obsidian",
-  "showRibbon": true,
   "enabledCssSnippets": [
     "knowledge-workspace"
   ]

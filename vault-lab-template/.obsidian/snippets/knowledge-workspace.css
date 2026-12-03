@@ -1,29 +1,162 @@
-/* Knowledge workspace: a catalogue of linked reading rooms. All navigation is native. */
-.theme-light { --kos-ink:#263754; --kos-accent:#305c88; --kos-paper:#f2f6fb; --kos-line:#bdcfdf; --kos-tint:#e5eef7; }
-.theme-dark { --kos-ink:#e0e8f5; --kos-accent:#a6c9f1; --kos-paper:#202936; --kos-line:#435467; --kos-tint:#2c3a4b; }
-:is(.kos-home,.kos-map,.kos-portal) { --file-line-width: 58rem; --h1-color:var(--kos-ink); --h2-color:var(--kos-ink); --link-color:var(--kos-accent); }
-:is(.kos-home,.kos-map,.kos-portal) h1 { font: 650 clamp(2rem,5vw,3.6rem)/1.25 "Noto Serif SC","Songti SC","SimSun",serif; letter-spacing:.035em; margin-block:.5em; }
-:is(.kos-home,.kos-map,.kos-portal) h2 { font-size:1.13rem; margin-block:1.8rem .65rem; }
-:is(.kos-home,.kos-map) .el-ul > ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); padding:0; gap:.6rem; list-style:none; }
-:is(.kos-home,.kos-map) .el-ul > ul > li { margin:0; padding:.85rem 1.1rem; background:var(--kos-paper); color:var(--text-muted); border:1px solid var(--kos-line); border-inline-start:.3rem solid var(--kos-accent); border-radius:.2rem .65rem .65rem .2rem; font-size:.88rem; line-height:1.6; position:relative; }
-:is(.kos-home,.kos-map) .el-ul > ul > li:has(a:is(:hover,:focus-visible)) { background:var(--kos-tint); }
-:is(.kos-home,.kos-map) .el-ul > ul > li .list-bullet { display:none; }
-:is(.kos-home,.kos-map) .el-ul > ul > li a.internal-link { display:block; color:var(--kos-ink); text-decoration:none; font-weight:650; font-size:1.04rem; }
-:is(.kos-home,.kos-map) .el-ul > ul > li a.internal-link::after { content:""; position:absolute; inset:0; }
-.kos-home .kos-actions button,.kos-portal .kos-actions button { min-height:2.65rem; padding-inline:1.1rem; }
-.kos-home .kos-actions button:first-child { background:var(--kos-accent); color:var(--background-primary); }
-:is(.kos-home,.kos-map,.kos-portal) :is(a,button):focus-visible { outline:2px solid var(--kos-accent); outline-offset:3px; }
-:is(.kos-portal,.kos-map) .bases-view { border-radius:.6rem; }
-@media(max-width:540px){ .kos-home .kos-actions { gap:.4rem; } .kos-home .kos-actions button { flex:1 1 7rem; } }
+/* Knowledge OS V0.2 Workspace Design System — Light & Dark adaptive, pure Markdown fallback. */
+.theme-light {
+  --kos-ink: #1e2d45;
+  --kos-ink-soft: #4c5f7a;
+  --kos-accent: #25578a;
+  --kos-accent-soft: #e7f0fa;
+  --kos-paper: #f6f8fc;
+  --kos-surface: #ffffff;
+  --kos-line: #d4dfec;
+  --kos-tint: #ebf2fa;
+  --kos-ok: #1f7a4d;
+  --kos-ok-bg: #e7f6ee;
+  --kos-warn: #9a5b13;
+  --kos-warn-bg: #fdf3e3;
+}
+.theme-dark {
+  --kos-ink: #e5edf8;
+  --kos-ink-soft: #9db0ca;
+  --kos-accent: #82b7f5;
+  --kos-accent-soft: #22344b;
+  --kos-paper: #1d2532;
+  --kos-surface: #232d3d;
+  --kos-line: #344459;
+  --kos-tint: #2a374b;
+  --kos-ok: #6fd3a0;
+  --kos-ok-bg: #1c362a;
+  --kos-warn: #f0b868;
+  --kos-warn-bg: #3b2e1b;
+}
 
-/* 文件列表仅显示日常资料；事务、旧入口和视图定义仍由引擎按原路径读取。 */
-.nav-files-container .nav-folder:has(> .nav-folder-title:is([data-path="Receipts"],[data-path="System"],[data-path="Reviews"],[data-path="Bases"],[data-path="Attachments"],[data-path="Dashboards"],[data-path="World"])),
-.nav-file:has(> .nav-file-title:is([data-path="HOME.md"],[data-path="START-HERE.md"])) { display:none; }
-.nav-folder-title[data-path="Inbox"] { --kos-folder-name:"灵感收件箱"; }
-.nav-folder-title[data-path="Notes"] { --kos-folder-name:"知识笔记"; }
-.nav-folder-title[data-path="Sources"] { --kos-folder-name:"资料来源"; }
-.nav-folder-title:is([data-path="Inbox"],[data-path="Notes"],[data-path="Sources"]) .nav-folder-title-content { font-size:0; }
-.nav-folder-title:is([data-path="Inbox"],[data-path="Notes"],[data-path="Sources"]) .nav-folder-title-content::after { content:var(--kos-folder-name); font-size:var(--nav-item-size); }
+:is(.kos-home, .kos-map, .kos-portal) {
+  --file-line-width: 66rem;
+  --h1-color: var(--kos-ink);
+  --h2-color: var(--kos-ink);
+  --link-color: var(--kos-accent);
+}
 
-/* 标题栏保留当前笔记名，目录由工作台导航呈现。 */
-.view-header .view-header-breadcrumb { display:none; }
+:is(.kos-home, .kos-map, .kos-portal) h1 {
+  font: 700 clamp(1.85rem, 4vw, 2.75rem)/1.25 "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  letter-spacing: 0.02em;
+  margin-block: 0.45em 0.55em;
+}
+
+:is(.kos-home, .kos-map, .kos-portal) h2 {
+  font-size: 1.08rem;
+  font-weight: 650;
+  color: var(--kos-ink);
+  margin-block: 1.65rem 0.65rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--kos-line);
+}
+
+:is(.kos-home, .kos-map) .el-ul > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+  padding: 0;
+  gap: 0.65rem;
+  list-style: none;
+}
+
+:is(.kos-home, .kos-map) .el-ul > ul > li {
+  margin: 0;
+  padding: 0.85rem 1.05rem;
+  background: var(--kos-paper);
+  color: var(--kos-ink-soft);
+  border: 1px solid var(--kos-line);
+  border-inline-start: 0.28rem solid var(--kos-accent);
+  border-radius: 0.35rem 0.65rem 0.65rem 0.35rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  position: relative;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+:is(.kos-home, .kos-map) .el-ul > ul > li:has(a:is(:hover, :focus-visible)) {
+  background: var(--kos-tint);
+  border-color: var(--kos-accent);
+  transform: translateY(-1px);
+}
+
+:is(.kos-home, .kos-map) .el-ul > ul > li .list-bullet {
+  display: none;
+}
+
+:is(.kos-home, .kos-map) .el-ul > ul > li a.internal-link {
+  display: block;
+  color: var(--kos-ink);
+  text-decoration: none;
+  font-weight: 650;
+  font-size: 1rem;
+  margin-bottom: 0.15rem;
+}
+
+:is(.kos-home, .kos-map) .el-ul > ul > li a.internal-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.kos-home .kos-actions button,
+.kos-portal .kos-actions button,
+.kos-map .kos-actions button {
+  min-height: 2.45rem;
+  padding-inline: 1rem;
+  border-radius: 8px;
+}
+
+.kos-home .kos-actions button.mod-cta,
+.kos-portal .kos-actions button.mod-cta {
+  background: var(--kos-accent);
+  color: #ffffff;
+}
+
+:is(.kos-home, .kos-map, .kos-portal) :is(a, button):focus-visible {
+  outline: 2px solid var(--kos-accent);
+  outline-offset: 2px;
+}
+
+:is(.kos-portal, .kos-map) .bases-view {
+  border-radius: 0.65rem;
+  border: 1px solid var(--kos-line);
+}
+
+@media (max-width: 640px) {
+  .kos-home .kos-actions {
+    gap: 0.45rem;
+  }
+  .kos-home .kos-actions button {
+    flex: 1 1 7.5rem;
+  }
+}
+
+/* 隐藏工程目录与技术文件，保持日常左侧导航纯净 */
+.nav-files-container .nav-folder:has(> .nav-folder-title:is(
+  [data-path="Receipts"],
+  [data-path="System"],
+  [data-path="Reviews"],
+  [data-path="Bases"],
+  [data-path="Attachments"],
+  [data-path="Dashboards"],
+  [data-path="World"],
+  [data-path="Archive"]
+)),
+.nav-file:has(> .nav-file-title:is([data-path="HOME.md"], [data-path="START-HERE.md"])) {
+  display: none;
+}
+
+.nav-folder-title[data-path="Inbox"] { --kos-folder-name: "灵感收件箱"; }
+.nav-folder-title[data-path="Notes"] { --kos-folder-name: "知识笔记"; }
+.nav-folder-title[data-path="Sources"] { --kos-folder-name: "资料来源"; }
+.nav-folder-title:is([data-path="Inbox"], [data-path="Notes"], [data-path="Sources"]) .nav-folder-title-content {
+  font-size: 0;
+}
+.nav-folder-title:is([data-path="Inbox"], [data-path="Notes"], [data-path="Sources"]) .nav-folder-title-content::after {
+  content: var(--kos-folder-name);
+  font-size: var(--nav-item-size);
+}
+
+/* 标题栏保留当前笔记名，隐藏英文技术路径面包屑 */
+.view-header .view-header-breadcrumb {
+  display: none;
+}

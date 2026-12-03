@@ -20,11 +20,17 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_FIELDS = {'id', 'schema_version', 'created', 'type', 'domains', 'topics', 'source_kind',
                  'verification', 'understanding', 'ai_status', 'privacy'}
-OPTIONAL_FIELDS = {'title', 'statement_kind', 'source_ref', 'aliases', 'review_ref', 'related'}
+OPTIONAL_FIELDS = {'title', 'statement_kind', 'source_ref', 'aliases', 'review_ref', 'related',
+                   'reading_status', 'material_type', 'author', 'source_url',
+                   'workspace_role', 'project_status', 'archived', 'archived_from'}
 TYPES = {'idea', 'question', 'concept', 'source', 'research'}
 STATEMENTS = {'unspecified', 'question', 'opinion', 'hypothesis', 'factual_claim'}
 RELATIONS = {'related', 'example_of', 'extends', 'contrasts_with'}
 APPROVAL_FIELDS = {'type', 'statement_kind', 'domains', 'topics', 'related', 'review_ref', 'ai_status'}
+READING_STATUSES = {'unread', 'reading', 'read', 'mastered'}
+MATERIAL_TYPES = {'pdf_ebook', 'webpage', 'video_course', 'local_file'}
+PROJECT_STATUSES = {'active', 'paused', 'completed'}
+WORKSPACE_ROLES = {'general', 'learning', 'research', 'project'}
 
 
 class VaultError(ValueError):
@@ -564,29 +570,51 @@ def has_reparse_ancestor(path, stop):
 class Vault:
     def __init__(self, path, allowed_roots=None):
         raw = Path(path)
-        # Name is necessary but never sufficient: the instance must also be
-        # registered under an allowed root and carry a valid experiment marker.
-        if raw.name != 'Knowledge-OS-Lab' or not raw.is_dir():
-            raise VaultError('Only an existing directory named Knowledge-OS-Lab is permitted.')
-        if allowed_roots is None:
-            # Only the project tree. Never the system temp dir: an arbitrary
-            # same-named directory elsewhere must not be accepted (F04).
-            allowed_roots = [ROOT]
+        if not raw.is_dir():
+            raise VaultError('Only an existing Knowledge OS vault directory is permitted.')
         resolved = raw.resolve()
-        if not any(resolved.is_relative_to(Path(r).resolve()) for r in allowed_roots):
-            raise VaultError('This vault is not under an allowed experiment root.')
         # Check every ancestor of the unresolved path before trusting `resolved`.
         if has_reparse_ancestor(raw, resolved.parent) or is_reparse_point(resolved):
             raise VaultError('Vault root or an ancestor is a link/junction; refused.')
         self.root = resolved
-        marker_path = self.path('System/EXPERIMENT.json')
-        try:
-            marker = json.loads(self.safe_read(marker_path))
-        except (OSError, ValueError):
-            raise VaultError('Experiment marker missing or unreadable; refused.') from None
-        if marker.get('name') != 'Knowledge-OS-Lab' or marker.get('synthetic_only') is not True:
-            raise VaultError('Not a registered synthetic experiment instance.')
-        self.instance_id = marker.get('instance_id', 'lab')
+
+        manifest_path = self.root / 'System' / 'VAULT_MANIFEST.json'
+        if manifest_path.is_file() and not is_reparse_point(manifest_path):
+            if allowed_roots is not None and not any(resolved.is_relative_to(Path(r).resolve()) for r in allowed_roots):
+                raise VaultError('This vault is not under an allowed root.')
+            try:
+                manifest = json.loads(self.safe_read(self.path('System/VAULT_MANIFEST.json')))
+            except (OSError, ValueError):
+                raise VaultError('Personal vault manifest unreadable; refused.') from None
+            if (manifest.get('product') != 'knowledge-os'
+                    or manifest.get('mode') != 'personal'
+                    or manifest.get('managed_by_knowledge_os') is not True):
+                raise VaultError('Not a valid Knowledge OS personal vault manifest.')
+            self.mode = 'personal'
+            self.synthetic_only = False
+            self.instance_id = manifest.get('instance_id', 'personal')
+        else:
+            # Name is necessary but never sufficient: the instance must also be
+            # registered under an allowed root and carry a valid experiment marker.
+            if raw.name != 'Knowledge-OS-Lab':
+                raise VaultError('Only an existing directory named Knowledge-OS-Lab is permitted.')
+            if allowed_roots is None:
+                # Only the project tree. Never the system temp dir: an arbitrary
+                # same-named directory elsewhere must not be accepted (F04).
+                allowed_roots = [ROOT]
+            if not any(resolved.is_relative_to(Path(r).resolve()) for r in allowed_roots):
+                raise VaultError('This vault is not under an allowed experiment root.')
+            marker_path = self.path('System/EXPERIMENT.json')
+            try:
+                marker = json.loads(self.safe_read(marker_path))
+            except (OSError, ValueError):
+                raise VaultError('Experiment marker missing or unreadable; refused.') from None
+            if marker.get('name') != 'Knowledge-OS-Lab' or marker.get('synthetic_only') is not True:
+                raise VaultError('Not a registered synthetic experiment instance.')
+            self.mode = 'lab'
+            self.synthetic_only = True
+            self.instance_id = marker.get('instance_id', 'lab')
+
         try:
             self.registry = json.loads(self.safe_read(self.path('System/taxonomy.json')))
         except VaultError:
@@ -680,9 +708,10 @@ class Vault:
         self._index_by_id()
         return list(self._unregistered)
 
-    def find(self, note_id):
+    def find(self, note_id, *, include_archived=False):
         check_uuid(note_id)
-        path = self._index_by_id().get(note_id)
+        dirs = ('Inbox', 'Notes', 'Sources', 'Archive') if include_archived else ('Inbox', 'Notes', 'Sources')
+        path = self._index_by_id(dirs).get(note_id)
         if path is None:
             raise VaultError('Note not found.')
         note = read_note_bytes(self.read_bytes(path), path)
@@ -815,8 +844,10 @@ class Vault:
                     names.setdefault(name.casefold(), set()).add(nid)
         suppressed = set()
         for topic in self.registry['approved_topics']:
-            matched = [term for term in [topic['label'], *topic['aliases'], *topic['triggers']] if contains_term(raw, term)]
-            if any(cue in raw for cue in topic['negative']):
+            if topic.get('status', 'active') == 'deprecated':
+                continue
+            matched = [term for term in [topic['label'], *topic.get('aliases', []), *topic.get('triggers', [])] if contains_term(raw, term)]
+            if any(cue in raw for cue in topic.get('negative', [])):
                 suppressed.update(nid for nid, note in candidates.items()
                                   if topic['id'] in note['meta'].get('topics', [])
                                   or safe_title(note) == topic['label'])
@@ -825,14 +856,496 @@ class Vault:
                 continue
             for note_id, note in candidates.items():
                 meta = note['meta']
-                if topic['id'] in meta.get('topics', []) or any(contains_term(note['body'].decode('utf-8') + str(meta.get('aliases', [])), term) for term in [topic['label'], *topic['aliases']]):
+                if topic['id'] in meta.get('topics', []) or any(contains_term(note['body'].decode('utf-8') + str(meta.get('aliases', [])), term) for term in [topic['label'], *topic.get('aliases', [])]):
                     scores[note_id] = max(scores.get(note_id, 0), sum(len(x) for x in matched))
         for name, ids in names.items():
             if len(ids) == 1:
                 nid, = ids
                 if nid not in suppressed:
                     scores[nid] = max(scores.get(nid, 0), len(name))
+        # Secondary conservative CJK bigram recall on distinctive candidate titles (V0.2).
+        # Only considers 2-char CJK bigrams unique to a single non-suppressed candidate title,
+        # requiring >= 2 distinct hits so generic words or shared aliases never cause false links.
+        cjk_stop = {'什么', '为什么', '如何', '怎样', '可以', '能够', '应该', '问题', '笔记', '研究', '概念', '记录', '理解', '方法', '合成', '测试', '关于', '一个', '这个', '那个', '我们', '自己'}
+        def _cjk_bigrams(text):
+            chunks = re.findall(r'[\u4e00-\u9fff]{2,}', text or '')
+            out = set()
+            for chunk in chunks:
+                for idx in range(len(chunk) - 1):
+                    bg = chunk[idx:idx + 2]
+                    if bg not in cjk_stop:
+                        out.add(bg)
+            return out
+        raw_bgs = _cjk_bigrams(raw)
+        if raw_bgs and len(direct | scores.keys()) < 5:
+            bg_owners = {}
+            for nid, note in candidates.items():
+                if nid in suppressed:
+                    continue
+                for bg in _cjk_bigrams(safe_title(note)):
+                    bg_owners.setdefault(bg, set()).add(nid)
+            unique_hits = {}
+            for bg in raw_bgs:
+                owners = bg_owners.get(bg)
+                if owners and len(owners) == 1:
+                    only_nid = next(iter(owners))
+                    unique_hits[only_nid] = unique_hits.get(only_nid, 0) + 1
+            for nid, cnt in unique_hits.items():
+                if cnt >= 2 and nid not in scores:
+                    scores[nid] = cnt
         return sorted(direct | scores.keys(), key=lambda nid: (nid not in direct, -scores.get(nid, 0), nid))[:5]
+
+    @staticmethod
+    def _safe_stem(name, fallback='笔记'):
+        stem = re.sub(r'[<>:"/\\|?*#^\[\]\x00-\x1f]', ' ', str(name or ''))
+        stem = ' '.join(stem.split())[:60].strip(' .') or fallback
+        if re.match(r'^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)', stem, re.I):
+            stem = '笔记 ' + stem
+        return stem
+
+    def create_note(self, title, body, *, kind='concept', domains=(), topics=(),
+                    privacy='private', folder=None, extra_meta=None):
+        """Create a registered Markdown note (V0.2 unified knowledge management)."""
+        if kind not in TYPES:
+            raise VaultError('不支持的笔记类型。')
+        if privacy not in ('private', 'synthetic'):
+            raise VaultError('不支持的隐私设置。')
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 80:
+            raise VaultError('标题须为 1 到 80 个字符。')
+        if not isinstance(body, str):
+            raise VaultError('正文格式无效。')
+        if len(body.encode('utf-8')) > 262144:
+            raise VaultError('单篇笔记内容过长。')
+        clean_title = title.strip()
+        target_folder = folder or ('Inbox' if kind == 'idea' else 'Sources' if kind == 'source' else 'Notes')
+        if target_folder not in ('Inbox', 'Notes', 'Sources'):
+            raise VaultError('不支持的目标目录。')
+        valid_domains = {d['id'] for d in self.registry['domains']}
+        valid_topics = {t['id'] for t in self.registry['approved_topics']}
+        dom_list = list(dict.fromkeys(domains or []))
+        top_list = list(dict.fromkeys(topics or []))
+        if len(dom_list) > 3 or not set(dom_list) <= valid_domains:
+            raise VaultError('领域最多选择 3 个且须为有效领域。')
+        if len(top_list) > 5 or not set(top_list) <= valid_topics:
+            raise VaultError('主题最多选择 5 个且须为已批准主题。')
+        note_id = str(uuid.uuid4())
+        meta = {
+            'id': note_id,
+            'title': clean_title,
+            'schema_version': 1,
+            'created': now(),
+            'type': kind,
+            'domains': dom_list,
+            'topics': top_list,
+            'source_kind': 'synthetic' if privacy == 'synthetic' else 'personal',
+            'verification': 'unverified',
+            'understanding': 'not_assessed',
+            'ai_status': 'approved' if (dom_list or top_list or kind in ('concept', 'source', 'research')) else 'pending',
+            'privacy': privacy,
+        }
+        if extra_meta:
+            for k, v in extra_meta.items():
+                if k in OPTIONAL_FIELDS and v is not None and v != '':
+                    meta[k] = v
+        note_obj = {'newline': b'\n', 'body': body.encode('utf-8'), 'meta': meta}
+        validate_note(note_obj, self.registry)
+        document = write_document(note_obj, meta)
+        stem = self._safe_stem(clean_title)
+        with self.locked():
+            for number in range(1, 10001):
+                name = stem if number == 1 else f'{stem}（{number}）'
+                path = self.path(f'{target_folder}/{name}.md')
+                path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    with path.open('xb') as handle:
+                        handle.write(document)
+                except FileExistsError:
+                    continue
+                return {'note_id': note_id, 'path': path.relative_to(self.root).as_posix(), 'title': clean_title}
+        raise VaultError('同名笔记过多，请换一个标题。')
+
+    def update_metadata(self, note_id, changes, *, reason='手动整理'):
+        """Update managed frontmatter fields directly while preserving body bytes 100%."""
+        with self.locked():
+            note = self.find(note_id)
+            before_body = note['body']
+            meta = dict(note['meta'])
+            previous = {k: meta.get(k) for k in ('title', 'type', 'domains', 'topics', 'aliases',
+                                                 'understanding', 'verification', 'ai_status',
+                                                 'reading_status', 'project_status', 'workspace_role')}
+            if 'title' in changes and changes['title'] is not None:
+                t = str(changes['title']).strip()
+                if not t or len(t) > 80:
+                    raise VaultError('标题须为 1 到 80 个字符。')
+                meta['title'] = t
+            if 'type' in changes and changes['type'] is not None:
+                if changes['type'] not in TYPES:
+                    raise VaultError('不支持的笔记类型。')
+                meta['type'] = changes['type']
+            if 'statement_kind' in changes and changes['statement_kind'] is not None:
+                if changes['statement_kind'] not in STATEMENTS:
+                    raise VaultError('不支持的语句性质。')
+                meta['statement_kind'] = changes['statement_kind']
+            if 'domains' in changes and changes['domains'] is not None:
+                meta['domains'] = list(dict.fromkeys(changes['domains']))
+            if 'topics' in changes and changes['topics'] is not None:
+                meta['topics'] = list(dict.fromkeys(changes['topics']))
+            if 'aliases' in changes and changes['aliases'] is not None:
+                meta['aliases'] = list(dict.fromkeys(str(a).strip() for a in changes['aliases'] if str(a).strip()))
+            if 'understanding' in changes and changes['understanding'] is not None:
+                if changes['understanding'] not in {'not_assessed', 'can_explain', 'can_apply'}:
+                    raise VaultError('不支持的掌握度状态。')
+                meta['understanding'] = changes['understanding']
+            if 'verification' in changes and changes['verification'] is not None:
+                if changes['verification'] not in {'unverified', 'supported', 'disputed'}:
+                    raise VaultError('不支持的核实状态。')
+                meta['verification'] = changes['verification']
+            if 'reading_status' in changes and changes['reading_status'] is not None:
+                if changes['reading_status'] not in READING_STATUSES:
+                    raise VaultError('不支持的阅读状态。')
+                meta['reading_status'] = changes['reading_status']
+            if 'project_status' in changes and changes['project_status'] is not None:
+                if changes['project_status'] not in PROJECT_STATUSES:
+                    raise VaultError('不支持的项目状态。')
+                meta['project_status'] = changes['project_status']
+            if 'workspace_role' in changes and changes['workspace_role'] is not None:
+                if changes['workspace_role'] not in WORKSPACE_ROLES:
+                    raise VaultError('不支持的工作台归属。')
+                meta['workspace_role'] = changes['workspace_role']
+            if changes.get('mark_approved') or (meta.get('ai_status') == 'pending' and (meta['domains'] or meta['topics'])):
+                meta['ai_status'] = 'approved'
+            new_data = write_document(note, meta)
+            checked = read_note_bytes(new_data, note['path'])
+            validate_note(checked, self.registry)
+            if checked['body'] != before_body:
+                raise VaultError('正文校验异常，已中止写入。')
+            atomic_write(note['path'], new_data, note['bytes'])
+            receipt = {
+                'receipt_version': 2,
+                'receipt_id': str(uuid.uuid4()),
+                'note_id': note_id,
+                'approved_at': now(),
+                'action': 'manual_edit',
+                'reason': str(reason or '手动整理')[:160],
+                'source_revision': sha(note['bytes']),
+                'applied_revision': sha(new_data),
+                'status': 'applied',
+                'previous_state': previous,
+                'decision': {'type': meta['type'], 'domains': meta['domains'], 'topics': meta['topics']},
+            }
+            receipt_path = self.path(f'Receipts/{receipt["receipt_id"]}.json')
+            receipt_path.parent.mkdir(exist_ok=True)
+            atomic_write(receipt_path, (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            return {'note_id': note_id, 'receipt_id': receipt['receipt_id'], 'meta': meta,
+                    'path': note['path'].relative_to(self.root).as_posix()}
+
+    def rename_note(self, note_id, new_title):
+        """Rename a note safely while preserving UUID, body bytes, and incoming links."""
+        clean = str(new_title or '').strip()
+        if not clean or len(clean) > 80 or any(ord(c) < 32 for c in clean):
+            raise VaultError('新标题须为一行，1 到 80 个字符。')
+        with self.locked():
+            note = self.find(note_id)
+            old_path = note['path']
+            old_rel = old_path.relative_to(self.root).with_suffix('').as_posix()
+            meta = dict(note['meta'])
+            meta['title'] = clean
+            new_data = write_document(note, meta)
+            validate_note(read_note_bytes(new_data, old_path), self.registry)
+            atomic_write(old_path, new_data, note['bytes'])
+            stem = self._safe_stem(clean)
+            target_path = old_path
+            if old_path.stem != stem:
+                folder = old_path.parent
+                for number in range(1, 10001):
+                    cand_name = f'{stem}.md' if number == 1 else f'{stem}（{number}）.md'
+                    cand = folder / cand_name
+                    if cand == old_path:
+                        break
+                    if not cand.exists():
+                        old_path.rename(cand)
+                        target_path = cand
+                        break
+            new_rel = target_path.relative_to(self.root).with_suffix('').as_posix()
+            # Update incoming `related` references pointing to old_rel across active notes
+            relinked = self._rewrite_incoming_links(note_id, old_rel, new_rel, clean)
+            self.relink()
+            return {'note_id': note_id, 'title': clean,
+                    'old_path': old_rel + '.md', 'path': new_rel + '.md', 'relinked': relinked}
+
+    def _rewrite_incoming_links(self, target_id, old_rel, new_rel, new_title):
+        safe_display = new_title.replace('|', '／').replace(']', '）')
+        new_link = f'[[{new_rel}|{safe_display}]]'
+        updated = 0
+        for nid, path in self._index_by_id(('Inbox', 'Notes', 'Sources', 'Archive')).items():
+            if nid == target_id:
+                continue
+            try:
+                note = read_note_bytes(self.read_bytes(path), path)
+            except VaultError:
+                continue
+            rel_list = note['meta'].get('related')
+            if not isinstance(rel_list, list) or not rel_list:
+                continue
+            changed = False
+            new_list = []
+            for item in rel_list:
+                m = re.fullmatch(r'\[\[([^\[\]\r\n|]+)(?:\|[^\]\r\n]*)?\]\]', str(item))
+                if m and (m.group(1) == old_rel or m.group(1) == target_id or Path(m.group(1)).name == Path(old_rel).name and self.link_target_id(item) == target_id):
+                    if new_link not in new_list:
+                        new_list.append(new_link)
+                    changed = True
+                else:
+                    if item not in new_list:
+                        new_list.append(item)
+            if changed:
+                meta = dict(note['meta'])
+                meta['related'] = new_list
+                data = write_document(note, meta)
+                atomic_write(path, data, note['bytes'])
+                updated += 1
+        return updated
+
+    def add_link(self, note_id, target_id, *, relation='related', reason='手动关联'):
+        """Manually add a bidirectional-discoverable knowledge link without touching body."""
+        check_uuid(note_id)
+        check_uuid(target_id)
+        if note_id == target_id:
+            raise VaultError('不能将笔记关联到自身。')
+        if relation not in RELATIONS:
+            raise VaultError('不支持的关系类型。')
+        with self.locked():
+            note = self.find(note_id)
+            target = self.find(target_id)
+            link_str = self.link_for(target_id)
+            meta = dict(note['meta'])
+            existing = list(meta.get('related') or [])
+            if any(self.link_target_id(x) == target_id for x in existing):
+                return {'note_id': note_id, 'target_id': target_id, 'status': 'already_linked', 'link': link_str}
+            existing.append(link_str)
+            meta['related'] = existing
+            new_data = write_document(note, meta)
+            validate_note(read_note_bytes(new_data, note['path']), self.registry)
+            atomic_write(note['path'], new_data, note['bytes'])
+            return {'note_id': note_id, 'target_id': target_id, 'target_title': safe_title(target),
+                    'status': 'linked', 'link': link_str, 'relation': relation, 'reason': reason}
+
+    def remove_link(self, note_id, target_id):
+        """Manually remove a knowledge link without touching body bytes."""
+        check_uuid(note_id)
+        check_uuid(target_id)
+        with self.locked():
+            note = self.find(note_id)
+            meta = dict(note['meta'])
+            existing = list(meta.get('related') or [])
+            kept = [x for x in existing if self.link_target_id(x) != target_id and target_id not in x]
+            if len(kept) == len(existing):
+                return {'note_id': note_id, 'target_id': target_id, 'status': 'not_linked'}
+            meta['related'] = kept
+            new_data = write_document(note, meta)
+            validate_note(read_note_bytes(new_data, note['path']), self.registry)
+            atomic_write(note['path'], new_data, note['bytes'])
+            return {'note_id': note_id, 'target_id': target_id, 'status': 'unlinked'}
+
+    def note_links(self, note_id):
+        """Return outgoing links and incoming backlinks for a note."""
+        note = self.find(note_id, include_archived=True)
+        note_rel = note['path'].relative_to(self.root).with_suffix('').as_posix()
+        note_stem = note['path'].stem
+        outgoing = []
+        for ref in note['meta'].get('related') or []:
+            tid = self.link_target_id(ref)
+            if tid:
+                try:
+                    t = self.find(tid, include_archived=True)
+                    outgoing.append({'note_id': tid, 'title': safe_title(t),
+                                     'path': t['path'].relative_to(self.root).as_posix(),
+                                     'type': t['meta']['type'], 'domains': t['meta']['domains'],
+                                     'archived': bool(t['meta'].get('archived'))})
+                except VaultError:
+                    pass
+        backlinks = []
+        for other_id, path in self._index_by_id(('Inbox', 'Notes', 'Sources')).items():
+            if other_id == note_id:
+                continue
+            try:
+                other = read_note_bytes(self.read_bytes(path), path)
+            except VaultError:
+                continue
+            hit = False
+            for ref in other['meta'].get('related') or []:
+                if self.link_target_id(ref) == note_id:
+                    hit = True
+                    break
+            if not hit:
+                body_text = other['body'].decode('utf-8', errors='replace')
+                if f'[[{note_rel}' in body_text or f'[[{note_stem}]]' in body_text or f'[[{note_stem}|' in body_text or f'[[{note_id}' in body_text:
+                    hit = True
+            if hit:
+                backlinks.append({'note_id': other_id, 'title': safe_title(other),
+                                  'path': path.relative_to(self.root).as_posix(),
+                                  'type': other['meta']['type'], 'domains': other['meta']['domains']})
+        return {'note_id': note_id, 'title': safe_title(note), 'outgoing': outgoing, 'backlinks': backlinks}
+
+    def archive_note(self, note_id):
+        """Safely archive a note into Archive/ while keeping UUID, body, and link integrity."""
+        with self.locked():
+            note = self.find(note_id)
+            old_path = note['path']
+            old_folder = old_path.parent.relative_to(self.root).as_posix()
+            old_rel = old_path.relative_to(self.root).with_suffix('').as_posix()
+            meta = dict(note['meta'])
+            meta['archived'] = True
+            meta['archived_from'] = old_folder
+            new_data = write_document(note, meta)
+            validate_note(read_note_bytes(new_data, old_path), self.registry)
+            archive_dir = self.path('Archive')
+            archive_dir.mkdir(exist_ok=True)
+            stem = old_path.stem
+            dest = archive_dir / old_path.name
+            idx = 2
+            while dest.exists():
+                dest = archive_dir / f'{stem}（{idx}）.md'
+                idx += 1
+            atomic_write(old_path, new_data, note['bytes'])
+            old_path.rename(dest)
+            new_rel = dest.relative_to(self.root).with_suffix('').as_posix()
+            self._rewrite_incoming_links(note_id, old_rel, new_rel, safe_title(note))
+            return {'note_id': note_id, 'archived_from': old_folder, 'path': new_rel + '.md', 'status': 'archived'}
+
+    def unarchive_note(self, note_id):
+        """Restore an archived note back to its original folder."""
+        with self.locked():
+            note = self.find(note_id, include_archived=True)
+            old_path = note['path']
+            if not old_path.is_relative_to(self.root / 'Archive'):
+                raise VaultError('该笔记不在归档箱中。')
+            old_rel = old_path.relative_to(self.root).with_suffix('').as_posix()
+            restore_folder = note['meta'].get('archived_from') or 'Notes'
+            if restore_folder not in ('Inbox', 'Notes', 'Sources'):
+                restore_folder = 'Notes'
+            meta = dict(note['meta'])
+            meta.pop('archived', None)
+            meta.pop('archived_from', None)
+            new_data = write_document(note, meta)
+            validate_note(read_note_bytes(new_data, old_path), self.registry)
+            target_dir = self.path(restore_folder)
+            target_dir.mkdir(exist_ok=True)
+            stem = old_path.stem
+            dest = target_dir / old_path.name
+            idx = 2
+            while dest.exists():
+                dest = target_dir / f'{stem}（{idx}）.md'
+                idx += 1
+            atomic_write(old_path, new_data, note['bytes'])
+            old_path.rename(dest)
+            new_rel = dest.relative_to(self.root).with_suffix('').as_posix()
+            self._rewrite_incoming_links(note_id, old_rel, new_rel, safe_title(note))
+            return {'note_id': note_id, 'restored_to': restore_folder, 'path': new_rel + '.md', 'status': 'restored'}
+
+    def list_archived(self):
+        items = []
+        for nid, path in self._index_by_id(('Archive',)).items():
+            try:
+                note = read_note_bytes(self.read_bytes(path), path)
+            except VaultError:
+                continue
+            items.append({
+                'note_id': nid,
+                'title': safe_title(note),
+                'type': note['meta'].get('type', 'idea'),
+                'domains': list(note['meta'].get('domains') or []),
+                'topics': list(note['meta'].get('topics') or []),
+                'archived_from': note['meta'].get('archived_from', 'Notes'),
+                'path': path.relative_to(self.root).as_posix(),
+            })
+        return items
+
+    def approve_with_overrides(self, note_id, proposal_id, *, domains=None, topics=None,
+                               kind=None, title=None, accepted_links=None):
+        """Approve a reviewed proposal with explicit human corrections to classification/topics/links."""
+        with self.locked():
+            proposal_path = self.path(f'Reviews/{note_id}.json')
+            proposal = json.loads(proposal_path.read_text(encoding='utf-8'))
+            if not proposal_id or proposal.get('proposal_id') != proposal_id:
+                raise VaultError('The proposal changed since it was read; review it again before approving.')
+            verify_proposal_identity(proposal)
+            note = self.find(note_id)
+            if (proposal.get('note_id') != note_id or proposal.get('status') != 'pending'
+                    or proposal.get('privacy') != note['meta']['privacy']
+                    or proposal.get('input_hash') != sha(note['body'])
+                    or proposal.get('source_revision') != sha(note['bytes'])):
+                raise VaultError('Stale proposal; original or metadata changed.')
+            self.check_vocab(proposal.get('vocab_digest'))
+            candidates = self.candidates(note_id)
+            allowed = proposal.get('candidate_revisions') or {}
+            if any(target not in candidates or sha(candidates[target]['bytes']) != rev for target, rev in allowed.items()):
+                raise VaultError('Candidate content changed; proposal requires review.')
+            resp = proposal['response']
+            final_type = kind if kind is not None else resp['type']
+            final_domains = list(dict.fromkeys(domains)) if domains is not None else list(resp['domain_ids'])
+            final_topics = list(dict.fromkeys(topics)) if topics is not None else list(resp['approved_topic_ids'])
+            if final_type not in TYPES:
+                raise VaultError('不支持的笔记类型。')
+            if len(final_domains) > 3 or not set(final_domains) <= {d['id'] for d in self.registry['domains']}:
+                raise VaultError('领域最多选择 3 个且须为有效领域。')
+            if len(final_topics) > 5 or not set(final_topics) <= {t['id'] for t in self.registry['approved_topics']}:
+                raise VaultError('主题最多选择 5 个且须为已批准主题。')
+
+            selected_links = []
+            if accepted_links is None:
+                selected_links = list(resp['links'])
+            else:
+                for tid in dict.fromkeys(accepted_links):
+                    check_uuid(tid)
+                    if tid == note_id:
+                        raise VaultError('Self-link is not allowed.')
+                    self.find(tid)  # verify target exists
+                    orig = next((l for l in resp['links'] if l['target_id'] == tid), None)
+                    selected_links.append(orig or {'target_id': tid, 'relation': 'related', 'reason': '人工补充关联'})
+
+            meta = dict(note['meta'])
+            if title is not None and str(title).strip():
+                clean_title = str(title).strip()
+                if len(clean_title) > 80:
+                    raise VaultError('标题最多 80 个字符。')
+                meta['title'] = clean_title
+            receipt_id = str(uuid.uuid4())
+            meta.update({
+                'type': final_type,
+                'statement_kind': resp['statement_kind'],
+                'domains': final_domains,
+                'topics': final_topics,
+                'ai_status': 'approved',
+                'review_ref': receipt_id,
+                'related': [self.link_for(l['target_id']) for l in selected_links],
+            })
+            new_data = write_document(note, meta)
+            validate_note(read_note_bytes(new_data, note['path']), self.registry)
+            receipt = {
+                'receipt_version': 2,
+                'receipt_id': receipt_id,
+                'note_id': note_id,
+                'proposal_id': proposal['proposal_id'],
+                'approved_at': now(),
+                'action': 'approve_edited',
+                'source_revision': proposal['source_revision'],
+                'proposal_snapshot': proposal,
+                'status': 'pending',
+                'previous_state': {k: note['meta'].get(k, [] if k in ('domains', 'topics', 'related') else None)
+                                   for k in APPROVAL_FIELDS - {'review_ref'}},
+                'decision': {'type': final_type, 'statement_kind': resp['statement_kind'],
+                             'domains': final_domains, 'topics': final_topics,
+                             'verification': 'unverified', 'links': selected_links, 'reject_reason': None},
+            }
+            receipt_path = self.path(f'Receipts/{receipt_id}.json')
+            receipt_path.parent.mkdir(exist_ok=True)
+            receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            self.apply_transaction(receipt, note, new_data, 'approve')
+            proposal['status'] = 'consumed'
+            proposal['receipt_id'] = receipt_id
+            atomic_write(proposal_path, (json.dumps(proposal, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
+            return receipt_id
 
     def propose(self, note_id, remote=None, allow_private=False):
         with self.locked():
@@ -859,10 +1372,15 @@ class Vault:
         recalled = self.recall(raw, note_id)
         allowed = {target: sha(candidates[target]['bytes']) for target in recalled}
         topics = sorted({topic['id'] for topic in self.registry['approved_topics']
-                         if any(contains_term(raw, term) for term in [topic['label'], *topic['aliases'], *topic['triggers']])
-                         and not any(cue in raw for cue in topic['negative'])})
-        topic_domains = [d for topic in self.registry['approved_topics'] if topic['id'] in topics for d in topic['domains']]
-        domains = sorted(set(topic_domains))[:3]
+                         if topic.get('status', 'active') != 'deprecated'
+                         and any(contains_term(raw, term) for term in [topic['label'], *topic.get('aliases', []), *topic.get('triggers', [])])
+                         and not any(cue in raw for cue in topic.get('negative', []))})
+        domain_scores = {}
+        for topic in self.registry['approved_topics']:
+            if topic['id'] in topics:
+                for idx, d in enumerate(topic.get('domains') or []):
+                    domain_scores[d] = domain_scores.get(d, 0.0) + (1.0 if idx == 0 else 0.7)
+        domains = sorted(domain_scores, key=lambda d: (-domain_scores[d], d))[:3]
         kind = 'question' if any(c in raw for c in ('？', '?', '为什么', '如何', '是否', '能否')) else 'idea'
         statement = 'question' if kind == 'question' else ('opinion' if any(c in raw for c in ('我觉得', '我认为')) else 'unspecified')
         title = raw.strip().splitlines()[0][:80]
@@ -990,7 +1508,7 @@ class Vault:
         if direct.exists():
             return direct.resolve()
         name = Path(target).name
-        for directory in ('Notes', 'Sources', 'Inbox'):
+        for directory in ('Notes', 'Sources', 'Inbox', 'Archive'):
             candidate = self.root / directory / (name + '.md')
             if candidate.exists():
                 return candidate.resolve()

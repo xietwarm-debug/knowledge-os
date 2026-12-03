@@ -1,28 +1,199 @@
 {
-  "vocab_version": "1.0.0",
-  "constraints": {"max_domains_per_note": 3, "max_topics_per_note": 5},
+  "vocab_version": "1.1.0",
+  "constraints": {
+    "max_domains_per_note": 3,
+    "max_topics_per_note": 5,
+    "max_topic_hierarchy_depth": 2
+  },
+  "facets": [
+    {"id": "discipline", "label": "学科", "description": "基础研究领域与知识门类"},
+    {"id": "technology", "label": "技术", "description": "工程方法、工具体系与技术路径"},
+    {"id": "industry", "label": "产业", "description": "经济生产门类、行业业态与基础设施"},
+    {"id": "concept", "label": "概念与方法", "description": "核心原理、分析框架、方法论与心智模型"},
+    {"id": "issue", "label": "现实议题", "description": "跨学科公共挑战、社会趋势与长期问题"}
+  ],
   "domains": [
-    {"id":"D01","label":"数学与基础科学","includes":"数学、统计、物理、化学、天文、地球科学基础与系统理论"},
-    {"id":"D02","label":"信息与计算技术","includes":"计算机、软件、AI、数据、网络安全、人机交互与知识工程"},
-    {"id":"D03","label":"生命科学与医疗健康","includes":"生物、医学、公共卫生、药学、神经生理与运动健康"},
-    {"id":"D04","label":"工程、制造与基础设施","includes":"机械、电子、材料、建筑、交通、航空航天与工业硬件"},
-    {"id":"D05","label":"能源、资源与生态环境","includes":"能源、电力、资源、生态、气候、污染治理与循环利用"},
-    {"id":"D06","label":"农业与食品","includes":"农学、园艺、土壤灌溉、林牧渔、食品、营养与烹饪"},
-    {"id":"D07","label":"经济、金融与商业","includes":"经济、金融、会计、企业、营销、管理与供应链"},
-    {"id":"D08","label":"政治、法律与国际关系","includes":"政治、公共政策、法律、国际关系、军事与安全"},
-    {"id":"D09","label":"社会、人口与教育","includes":"社会、人口、社区、教育、学习方法与体育生活"},
-    {"id":"D10","label":"心理、行为与认知","includes":"心理、认知、决策、情绪、动机与习惯"},
-    {"id":"D11","label":"历史、哲学与宗教","includes":"历史、考古、哲学、逻辑、伦理与宗教"},
-    {"id":"D12","label":"文化、艺术与传播","includes":"语言、文学、视觉艺术、音乐、影视、游戏、设计与传播"}
+    {
+      "id": "D01",
+      "label": "数学与基础科学",
+      "macro_group": "自然与技术",
+      "includes": "数学、统计、物理、化学、天文、地球科学基础与系统理论",
+      "excludes": "软件实现归信息与计算技术；临床医学归生命科学；污染治理归能源与生态",
+      "external_mappings": {"oecd_ford": ["1.1", "1.3", "1.4", "1.5"], "isced_f": ["053", "054"], "clc": ["O", "P"]}
+    },
+    {
+      "id": "D02",
+      "label": "信息与计算技术",
+      "macro_group": "自然与技术",
+      "includes": "计算机、软件、AI、数据、网络安全、人机交互与知识工程",
+      "excludes": "芯片光刻与制造工艺归工程制造；互联网企业财务商业模式归经济商业",
+      "external_mappings": {"oecd_ford": ["1.2"], "isced_f": ["061"], "clc": ["TP3", "TN"]}
+    },
+    {
+      "id": "D03",
+      "label": "生命科学与医疗健康",
+      "macro_group": "自然与技术",
+      "includes": "生物、医学、公共卫生、药学、神经生理与运动健康",
+      "excludes": "农作物栽培与兽医归农业与食品；非病理认知与日常心理归心理与认知",
+      "external_mappings": {"oecd_ford": ["1.6", "3.1", "3.2", "3.3"], "isced_f": ["051", "091"], "clc": ["Q", "R"]}
+    },
+    {
+      "id": "D04",
+      "label": "工程、制造与基础设施",
+      "macro_group": "生态与生产",
+      "includes": "机械、电子、材料、建筑、交通、航空航天与工业硬件",
+      "excludes": "纯软件算法归信息与计算技术；建筑美学鉴赏归文化艺术",
+      "external_mappings": {"oecd_ford": ["2.1", "2.2", "2.3", "2.4", "2.5"], "isced_f": ["071", "072", "073"], "clc": ["TB", "TU", "U", "V"]}
+    },
+    {
+      "id": "D05",
+      "label": "能源、资源与生态环境",
+      "macro_group": "生态与生产",
+      "includes": "能源、电力、资源、生态、气候、污染治理与循环利用",
+      "excludes": "地球内部基础地质归数学与基础科学；能源金融定价与经济商业交叉",
+      "external_mappings": {"oecd_ford": ["1.5", "2.7", "2.8"], "isced_f": ["052", "0712"], "clc": ["TK", "TD", "X"]}
+    },
+    {
+      "id": "D06",
+      "label": "农业与食品",
+      "macro_group": "生态与生产",
+      "includes": "农学、园艺、土壤灌溉、林牧渔、食品、营养与烹饪",
+      "excludes": "餐饮连锁企业财务与品牌营销归经济商业",
+      "external_mappings": {"oecd_ford": ["4.1", "4.2", "4.3", "4.4"], "isced_f": ["081", "082", "083"], "clc": ["S", "TS2"]}
+    },
+    {
+      "id": "D07",
+      "label": "经济、金融与商业",
+      "macro_group": "社会与制度",
+      "includes": "经济、金融、会计、企业、营销、管理与供应链",
+      "excludes": "纯数学博弈证明归基础科学；经济立法与司法合规与政治法律交叉",
+      "external_mappings": {"oecd_ford": ["5.2"], "isced_f": ["041"], "clc": ["F"]}
+    },
+    {
+      "id": "D08",
+      "label": "政治、法律与国际关系",
+      "macro_group": "社会与制度",
+      "includes": "政治、公共政策、法律、国际关系、军事与安全",
+      "excludes": "古代朝代史实与思想考据归历史哲学与宗教",
+      "external_mappings": {"oecd_ford": ["5.5", "5.6"], "isced_f": ["0312", "042"], "clc": ["D", "E"]}
+    },
+    {
+      "id": "D09",
+      "label": "社会、人口与教育",
+      "macro_group": "社会与制度",
+      "includes": "社会、人口、社区、教育、学习方法与体育生活",
+      "excludes": "记忆与注意力的底层认知机理与心理认知交叉",
+      "external_mappings": {"oecd_ford": ["5.3", "5.4", "5.7"], "isced_f": ["011", "0314"], "clc": ["C91", "G4"]}
+    },
+    {
+      "id": "D10",
+      "label": "心理、行为与认知",
+      "macro_group": "心智与文化",
+      "includes": "心理、认知、决策、情绪、动机与习惯",
+      "excludes": "脑部器质病变与药物治疗归生命科学与医疗健康",
+      "external_mappings": {"oecd_ford": ["5.1"], "isced_f": ["0313"], "clc": ["B84"]}
+    },
+    {
+      "id": "D11",
+      "label": "历史、哲学与宗教",
+      "macro_group": "心智与文化",
+      "includes": "历史、考古、哲学、逻辑、伦理与宗教",
+      "excludes": "现行法律条文归政治与法律；虚构文学鉴赏归文化艺术",
+      "external_mappings": {"oecd_ford": ["6.1", "6.3"], "isced_f": ["022"], "clc": ["B", "K"]}
+    },
+    {
+      "id": "D12",
+      "label": "文化、艺术与传播",
+      "macro_group": "心智与文化",
+      "includes": "语言、文学、视觉艺术、音乐、影视、游戏、设计与传播",
+      "excludes": "推荐算法与流媒体编码实现归信息与计算技术",
+      "external_mappings": {"oecd_ford": ["5.8", "6.2", "6.4"], "isced_f": ["021", "023", "032"], "clc": ["H", "I", "J", "G2"]}
+    }
   ],
   "approved_topics": [
-    {"id":"T-0001","label":"人工智能","facet_kind":"technology","aliases":["AI"],"triggers":["神经网络","智能体","提示词","大模型","机器学习"],"negative":[],"domains":["D02"]},
-    {"id":"T-0002","label":"游戏设计","facet_kind":"concept","aliases":["玩法设计","互动叙事"],"triggers":["分支剧情","关卡奖励","玩家反馈"],"negative":[],"domains":["D12","D02"]},
-    {"id":"T-0003","label":"能源经济学","facet_kind":"discipline","aliases":["电力市场经济"],"triggers":["峰谷电价","储能投资回报","碳定价"],"negative":[],"domains":["D05","D07"]},
-    {"id":"T-0004","label":"电力供应","facet_kind":"industry","aliases":["电网运营","供电行业"],"triggers":["削峰填谷","电网调峰"],"negative":[],"domains":["D04","D05"]},
-    {"id":"T-0005","label":"食物浪费","facet_kind":"issue","aliases":["粮食损耗","餐饮剩饭"],"triggers":["食堂剩菜","餐厨垃圾"],"negative":[],"domains":["D06","D05"]},
-    {"id":"T-0006","label":"现金流","facet_kind":"concept","aliases":["Cash Flow","周转资金","现金周转"],"triggers":["盈利却没钱","盈利，却没钱","账面盈利但资金吃紧","没钱发工资","回款账期"],"negative":[],"domains":["D07"]},
-    {"id":"T-0007","label":"向量检索","facet_kind":"technology","aliases":["语义向量召回","Embedding Search"],"triggers":["双编码器","余弦相似度"],"negative":[],"domains":["D02"]},
-    {"id":"T-0008","label":"冷链物流","facet_kind":"industry","aliases":["冷链运输","冷藏供应链"],"triggers":["冷藏车温控","生鲜防腐运输","冷链"],"negative":["画作","配色","油画","展览作品","诗歌意象"],"domains":["D04","D06"]}
-  ]
+    {"id":"T-0001","label":"人工智能","facet_kind":"technology","aliases":["AI","Artificial Intelligence"],"triggers":["神经网络","智能体","提示词","大模型","机器学习"],"negative":["人工授课","手工客服"],"domains":["D02"],"broader":[],"related":["T-0007","T-0014"],"scope_note":"机器感知、学习、推理与生成技术；仅把AI当日常工具使用时应以问题领域为主。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0002","label":"游戏设计","facet_kind":"concept","aliases":["玩法设计","互动叙事"],"triggers":["分支剧情","关卡奖励","玩家反馈"],"negative":["博弈论证明"],"domains":["D12","D02"],"broader":[],"related":["T-0069"],"scope_note":"电子或桌面游戏的规则机制、关卡体验与互动叙事设计。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0003","label":"能源经济学","facet_kind":"discipline","aliases":["电力市场经济"],"triggers":["峰谷电价","储能投资回报","碳定价"],"negative":[],"domains":["D05","D07"],"broader":[],"related":["T-0004","T-0032"],"scope_note":"研究能源定价、电力市场激励、储能投资回报与资源配置的交叉学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0004","label":"电力供应","facet_kind":"industry","aliases":["电网运营","供电行业"],"triggers":["削峰填谷","电网调峰"],"negative":[],"domains":["D04","D05"],"broader":[],"related":["T-0003","T-0032"],"scope_note":"电力生产、输配、电网调峰与电力系统运营产业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0005","label":"食物浪费","facet_kind":"issue","aliases":["粮食损耗","餐饮剩饭"],"triggers":["食堂剩菜","餐厨垃圾"],"negative":[],"domains":["D06","D05"],"broader":[],"related":["T-0008","T-0038"],"scope_note":"农产品流通损耗、餐饮消费剩饭与厨余垃圾负担的现实议题。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0006","label":"现金流","facet_kind":"concept","aliases":["Cash Flow","周转资金","现金周转"],"triggers":["盈利却没钱","盈利，却没钱","账面盈利但资金吃紧","没钱发工资","回款账期"],"negative":[],"domains":["D07"],"broader":[],"related":["T-0041","T-0043"],"scope_note":"实际现金收付与账面利润的时间差与流动性管理，不等同于会计利润。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0007","label":"向量检索","facet_kind":"technology","aliases":["语义向量召回","Embedding Search"],"triggers":["双编码器","余弦相似度"],"negative":[],"domains":["D02"],"broader":["T-0001"],"related":["T-0001","T-0016"],"scope_note":"基于稠密向量嵌入进行语义近似检索的技术路径。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0008","label":"冷链物流","facet_kind":"industry","aliases":["冷链运输","冷藏供应链"],"triggers":["冷藏车温控","生鲜防腐运输","冷链"],"negative":["画作","配色","油画","展览作品","诗歌意象"],"domains":["D04","D06"],"broader":[],"related":["T-0005","T-0036"],"scope_note":"生鲜或药品从产地到消费端的全程低温运输与仓储行业。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0009","label":"概率与统计","facet_kind":"discipline","aliases":["统计学","概率论"],"triggers":["抽样误差","贝叶斯更新","假设检验","统计偏倚"],"negative":[],"domains":["D01"],"broader":[],"related":["T-0012","T-0023"],"scope_note":"研究随机现象、统计推断、抽样误差与不确定性建模的基础学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0010","label":"物理学与天文学","facet_kind":"discipline","aliases":["天体物理","基础物理"],"triggers":["热力学","量子力学","电磁场","宇宙暴胀","星系红移"],"negative":[],"domains":["D01"],"broader":[],"related":["T-0011","T-0012"],"scope_note":"物质结构、运动规律、宇宙演化与基础物理定律。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0011","label":"化学与地球科学","facet_kind":"discipline","aliases":["地球科学","基础化学"],"triggers":["板块构造","无机化学","地质构造","大气动力学"],"negative":[],"domains":["D01"],"broader":[],"related":["T-0010","T-0031"],"scope_note":"分子化学机理与地球内部、地质、大气和海洋基础科学。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0012","label":"科学计算与建模","facet_kind":"technology","aliases":["数值模拟","数学建模"],"triggers":["排队论","蒙特卡洛","微分方程求解","数值仿真"],"negative":[],"domains":["D01","D02"],"broader":[],"related":["T-0009","T-0013"],"scope_note":"用数学模型与计算仿真分析自然与工程系统行为的方法与工具。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0013","label":"科研仪器与实验基础","facet_kind":"industry","aliases":["科学仪器","实验设施"],"triggers":["望远镜观测","粒子加速器","光谱仪","精密测量设备"],"negative":[],"domains":["D01","D04"],"broader":[],"related":["T-0010","T-0012"],"scope_note":"支撑基础科学观测与实验测量的科学仪器和大型科研装置产业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0014","label":"复杂系统与因果推断","facet_kind":"concept","aliases":["系统论","因果推理"],"triggers":["复杂系统","涌现现象","断点回归","因果关系"],"negative":[],"domains":["D01","D09"],"broader":[],"related":["T-0009","T-0050"],"scope_note":"分析多主体反馈、非线性涌现以及区分相关与因果的方法论。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0015","label":"科学可复现性","facet_kind":"issue","aliases":["可重复性危机","科研诚信"],"triggers":["实验不可复现","p值操纵","学术不端"],"negative":[],"domains":["D01","D11"],"broader":[],"related":["T-0009","T-0064"],"scope_note":"科学研究中数据公开、统计严谨性与实验结果可重复验证的长期议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0016","label":"软件工程与系统架构","facet_kind":"discipline","aliases":["软件工程","系统设计"],"triggers":["版本控制","重构代码","分布式系统","接口设计"],"negative":[],"domains":["D02"],"broader":[],"related":["T-0017","T-0018"],"scope_note":"软件生命周期管理、架构演进、测试可靠性与协作开发学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0017","label":"人机交互与知识工程","facet_kind":"concept","aliases":["HCI","知识图谱","信息架构"],"triggers":["人机交互","知识组织","双链笔记","受控词表"],"negative":[],"domains":["D02","D10"],"broader":[],"related":["T-0016","T-0007"],"scope_note":"人与数字系统的交互效率、个人知识组织与结构化知识工程方法。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0018","label":"云计算与软件服务","facet_kind":"industry","aliases":["SaaS","互联网与软件业"],"triggers":["云服务","数据中心运营","开源商业化"],"negative":[],"domains":["D02","D07"],"broader":[],"related":["T-0016","T-0019"],"scope_note":"基础云设施、企业软件、开发者生态与数字信息服务产业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0019","label":"网络安全与数字隐私","facet_kind":"issue","aliases":["信息安全","隐私保护"],"triggers":["数据泄露","本地优先","端到端加密","权限隔离"],"negative":[],"domains":["D02","D08"],"broader":[],"related":["T-0018","T-0001"],"scope_note":"数据主权、隐私保护、AI安全对齐与网络攻防治理等现实议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0020","label":"分子与细胞生物学","facet_kind":"discipline","aliases":["基础生物学","遗传学"],"triggers":["分子生物","基因组","演化生物","微生物"],"negative":[],"domains":["D03"],"broader":[],"related":["T-0021","T-0022"],"scope_note":"细胞结构、遗传机制、微生物与演化规律等基础生命科学。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0021","label":"临床医学与公共卫生","facet_kind":"discipline","aliases":["医疗健康","流行病学"],"triggers":["临床诊断","疫苗接种","公共卫生","流行病学","运动生理"],"negative":[],"domains":["D03"],"broader":[],"related":["T-0023","T-0025"],"scope_note":"疾病预防、诊疗体系、流行病学调查与群体健康维护。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0022","label":"基因编辑与生物技术","facet_kind":"technology","aliases":["生物工程","合成生物学"],"triggers":["CRISPR","基因编辑","mRNA疫苗","单克隆抗体"],"negative":[],"domains":["D03"],"broader":["T-0020"],"related":["T-0020","T-0024"],"scope_note":"基因编辑、生物制药与分子诊断等现代生命工程技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0023","label":"循证医学与随机对照","facet_kind":"concept","aliases":["RCT","循证方法"],"triggers":["双盲试验","随机对照试验","安慰剂效应","临床证据等级"],"negative":[],"domains":["D03","D01"],"broader":[],"related":["T-0009","T-0021"],"scope_note":"通过随机对照、盲法与系统综述评估医学干预有效性的认识论方法。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0024","label":"医药与医疗服务业","facet_kind":"industry","aliases":["大健康产业","制药行业"],"triggers":["新药研发管线","医院门诊","医疗器械"],"negative":[],"domains":["D03","D07"],"broader":[],"related":["T-0021","T-0022"],"scope_note":"药物研发制造、医疗机构服务与临床诊疗装备产业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0025","label":"老龄化与慢病负担","facet_kind":"issue","aliases":["慢性病管理","公共健康挑战"],"triggers":["疫苗犹豫","睡眠障碍","慢性病防控","医疗可及性"],"negative":[],"domains":["D03","D09"],"broader":[],"related":["T-0021","T-0053"],"scope_note":"人口老龄化带来的慢病防控、心理躯体健康与医疗资源公平议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0026","label":"材料与机械工程","facet_kind":"discipline","aliases":["材料科学","机械设计"],"triggers":["材料物理","结构力学","精密机械","热管理"],"negative":[],"domains":["D04"],"broader":[],"related":["T-0027","T-0028"],"scope_note":"工程材料性能、力学结构、精密加工与装备设计基础学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0027","label":"半导体制造与智能硬件","facet_kind":"technology","aliases":["芯片制造","嵌入式与机器人"],"triggers":["光刻机","芯片工艺","机器人硬件","传感器监测","无人机编队"],"negative":[],"domains":["D04","D02"],"broader":[],"related":["T-0026","T-0028"],"scope_note":"半导体工艺、传感控制、机器人及航空航天等硬件工程技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0028","label":"交通物流与土木基建","facet_kind":"industry","aliases":["基础设施建设","交通工程"],"triggers":["高架桥","城市公共交通","交通流模拟","市政管网","轨道交通"],"negative":[],"domains":["D04"],"broader":[],"related":["T-0008","T-0029"],"scope_note":"道路桥梁、轨道交通、港口物流与城市基础设施建设与运维产业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0029","label":"工业设计与可靠性工程","facet_kind":"concept","aliases":["可靠性设计","人因工程"],"triggers":["容错设计","工程安全系数","工业设计","寿命周期评估"],"negative":[],"domains":["D04","D12"],"broader":[],"related":["T-0026","T-0028"],"scope_note":"围绕安全性、可维护性、良率控制与人机工学展开的工程方法论。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0030","label":"基建韧性与供应链安全","facet_kind":"issue","aliases":["工程安全","制造韧性"],"triggers":["基础设施老化","极端天气防灾","供应链中断"],"negative":[],"domains":["D04","D05"],"broader":[],"related":["T-0028","T-0034"],"scope_note":"应对极端气候与地缘波动的工程基础设施韧性与关键制造安全议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0031","label":"生态学与环境科学","facet_kind":"discipline","aliases":["生态科学","环境学"],"triggers":["生物多样性","水文循环","生态系统","土壤生态"],"negative":[],"domains":["D05"],"broader":[],"related":["T-0011","T-0034"],"scope_note":"生物群落、自然水土循环与人类活动环境影响的科学研究。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0032","label":"新能源与储能技术","facet_kind":"technology","aliases":["可再生能源","储能调度"],"triggers":["光伏发电","固态电池","抽水蓄能","电化学储能","氢能"],"negative":[],"domains":["D05","D04"],"broader":[],"related":["T-0003","T-0004"],"scope_note":"光伏、风电、氢能、电化学与机械储能及新型电力调度技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0033","label":"循环经济与水足迹","facet_kind":"concept","aliases":["资源核算","碳足迹"],"triggers":["水足迹","碳中和核算","海绵城市","雨水花园","生命周期碳排"],"negative":[],"domains":["D05"],"broader":[],"related":["T-0031","T-0034"],"scope_note":"衡量资源消耗、碳排放与水足迹并推动废弃物循环利用的分析框架。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0034","label":"气候变化与生态保护","facet_kind":"issue","aliases":["双碳转型","环境保护"],"triggers":["全球变暖","极端气候","碳减排","污染治理"],"negative":[],"domains":["D05","D08"],"broader":[],"related":["T-0031","T-0033"],"scope_note":"全球气候变暖、能源转型路径与生物多样性保护等长期公共议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0035","label":"农学与食品科学","facet_kind":"discipline","aliases":["农业科学","食品工艺"],"triggers":["水分活度","作物育种","土壤肥料","微生物发酵"],"negative":[],"domains":["D06"],"broader":[],"related":["T-0036","T-0037"],"scope_note":"作物栽培育种、土壤农艺、食品化学与加工保鲜科学。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0036","label":"精准灌溉与智慧农业","facet_kind":"technology","aliases":["滴灌技术","农业工程"],"triggers":["膜下滴灌","精准灌溉","病虫害识别","农业传感器"],"negative":[],"domains":["D06","D05"],"broader":[],"related":["T-0035","T-0008"],"scope_note":"节水灌溉、温室环境控制与遥感传感辅助的现代农业技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0037","label":"膳食营养与烹饪技艺","facet_kind":"concept","aliases":["饮食营养","烹饪原理"],"triggers":["营养膳食","食材风味","发酵工艺","美拉德反应"],"negative":[],"domains":["D06","D03"],"broader":[],"related":["T-0035","T-0038"],"scope_note":"食物营养构成、膳食结构与日常烹饪背后的物理化学原理。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0038","label":"粮食安全与食品安全","facet_kind":"issue","aliases":["食品监管","农业可持续"],"triggers":["粮食供给","农药残留","食品安全溯源","耕地保护"],"negative":[],"domains":["D06","D08"],"broader":[],"related":["T-0005","T-0035"],"scope_note":"农业产能稳定、食品质量溯源与可持续粮食系统的现实挑战。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0039","label":"宏观与微观经济学","facet_kind":"discipline","aliases":["经济学","产业经济学"],"triggers":["供需弹性","货币政策","通货膨胀","外部性","机会成本"],"negative":[],"domains":["D07"],"broader":[],"related":["T-0006","T-0041"],"scope_note":"研究资源配置、市场价格、激励机制与宏观经济波动的基础学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0040","label":"量化分析与商业运筹","facet_kind":"technology","aliases":["运筹优化","商业数据分析"],"triggers":["动态定价","库存优化","夏普比率","量化模型","财务建模"],"negative":[],"domains":["D07","D01"],"broader":[],"related":["T-0039","T-0042"],"scope_note":"运用计量、优化与数据分析支撑商业定价、风控与运营决策的方法工具。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0041","label":"金融投资与资本市场","facet_kind":"industry","aliases":["金融业","资产配置"],"triggers":["指数基金","投资组合","期货价格","估值体系","债券利率"],"negative":[],"domains":["D07"],"broader":[],"related":["T-0006","T-0039"],"scope_note":"银行、证券、保险、投资组合管理与资本市场运作行业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0042","label":"商业模式与企业战略","facet_kind":"concept","aliases":["企业管理","供应链管理"],"triggers":["护城河","单位经济模型","项目管理","组织协作","品牌营销"],"negative":[],"domains":["D07"],"broader":[],"related":["T-0006","T-0041"],"scope_note":"企业价值创造、竞争战略、供应链协同与组织运营框架。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0043","label":"债务周期与就业转型","facet_kind":"issue","aliases":["经济结构转型","消费与债务"],"triggers":["企业资金链","就业结构变化","产能过剩","收入分配"],"negative":[],"domains":["D07","D09"],"broader":[],"related":["T-0006","T-0039"],"scope_note":"金融周期波动、技术替代就业与区域经济结构调整的长期现实议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0044","label":"法学与合规制度","facet_kind":"discipline","aliases":["法律","部门法学"],"triggers":["著作权法","知识产权法","民商法","刑法","司法审查"],"negative":[],"domains":["D08"],"broader":[],"related":["T-0045","T-0047"],"scope_note":"宪法、民商法、刑法、知识产权与科技合规等法律规范学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0045","label":"政治学与国际关系","facet_kind":"discipline","aliases":["地缘政治","外交学"],"triggers":["地缘政治","国际贸易摩擦","军事战略","多边治理"],"negative":[],"domains":["D08"],"broader":[],"related":["T-0044","T-0048"],"scope_note":"政治制度、国际秩序、外交博弈与国家安全研究。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0046","label":"数字政务与监管科技","facet_kind":"technology","aliases":["电子政务","合规科技"],"triggers":["算法监管","政务公开系统","合规审计工具"],"negative":[],"domains":["D08","D02"],"broader":[],"related":["T-0044","T-0019"],"scope_note":"用于公共服务治理、执法透明化与合规审查的数字技术手段。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0047","label":"公共治理与政策评估","facet_kind":"concept","aliases":["政策分析","制度设计"],"triggers":["政策评估","知情同意","公共补贴","监管套利"],"negative":[],"domains":["D08","D09"],"broader":[],"related":["T-0044","T-0045"],"scope_note":"评估公共政策因果效果、权利边界与制度激励的方法论。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0048","label":"公共服务与防务安全","facet_kind":"industry","aliases":["公共部门","国防与应急"],"triggers":["公共行政","应急管理","防务体系","法律服务"],"negative":[],"domains":["D08"],"broader":[],"related":["T-0045","T-0049"],"scope_note":"政府公共行政、司法服务、应急响应与安全防务部门运作。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0049","label":"科技治理与国际规则","facet_kind":"issue","aliases":["AI治理","全球治理"],"triggers":["人工智能立法","跨国数据流动","能源航道安全","地缘风险"],"negative":[],"domains":["D08","D02"],"broader":[],"related":["T-0045","T-0019"],"scope_note":"新兴技术伦理立法、跨国贸易秩序与全球公共安全治理议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0050","label":"社会学与人口学","facet_kind":"discipline","aliases":["人口研究","社会结构"],"triggers":["人口迁移","常住人口","宗族村落","阶层流动","社会资本"],"negative":[],"domains":["D09"],"broader":[],"related":["T-0053","T-0014"],"scope_note":"研究社会结构、人口变迁、城乡社区与群体互动的学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0051","label":"教育学与学习方法","facet_kind":"concept","aliases":["学习科学","主动学习"],"triggers":["间隔重复","主动回忆","费曼学习法","卡片盒笔记","课程设计"],"negative":[],"domains":["D09","D10"],"broader":[],"related":["T-0052","T-0056"],"scope_note":"教学设计原理、个人终身学习方法、检索练习与知识沉淀策略。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0052","label":"教育服务与体育生活","facet_kind":"industry","aliases":["教育培训","大众体育"],"triggers":["在线课程","学校教育","耐力训练","马拉松备赛","社区服务"],"negative":[],"domains":["D09"],"broader":[],"related":["T-0051","T-0053"],"scope_note":"各级学校教育、终身学习平台以及大众体育健身服务业态。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0053","label":"教育公平与城乡人口变迁","facet_kind":"issue","aliases":["社会公平","人口老龄化"],"triggers":["教育公平","城乡差距","生育率变化","养老保障"],"negative":[],"domains":["D09","D08"],"broader":[],"related":["T-0050","T-0025"],"scope_note":"人口结构变化、教育资源均衡与社会保障体系可持续性等现实议题。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0054","label":"教育技术与学习工具","facet_kind":"technology","aliases":["EdTech","数字学习环境"],"triggers":["自适应学习","学习分析","开源笔记工具"],"negative":[],"domains":["D09","D02"],"broader":[],"related":["T-0051","T-0017"],"scope_note":"支持教学互动、个性化练习与知识复习的数字化教育工具。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0055","label":"认知与实验心理学","facet_kind":"discipline","aliases":["认知科学","基础心理学"],"triggers":["工作记忆","注意力机制","视觉知觉","认知负荷","社会心理学"],"negative":[],"domains":["D10"],"broader":[],"related":["T-0056","T-0057"],"scope_note":"知觉、注意、记忆、思维与人类行为规律的实证科学。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0056","label":"决策偏差与心智模型","facet_kind":"concept","aliases":["认知偏差","行为决策"],"triggers":["锚定效应","确认偏误","习惯养成","多巴胺反馈","风险偏好"],"negative":[],"domains":["D10","D07"],"broader":[],"related":["T-0055","T-0051"],"scope_note":"人类判断中的系统性偏差、情绪调节、习惯回路与心智模型。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0057","label":"行为测量与眼动实验","facet_kind":"technology","aliases":["心理测量","认知评估技术"],"triggers":["眼动追踪","心理量表","行为实验设计","脑电测量"],"negative":[],"domains":["D10","D03"],"broader":[],"related":["T-0055","T-0058"],"scope_note":"测量人类认知负荷、情绪反应与决策行为的实验与评估技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0058","label":"心理咨询与健康服务","facet_kind":"industry","aliases":["心理服务业","行为干预"],"triggers":["心理咨询","认知行为疗法","正念减压"],"negative":[],"domains":["D10","D03"],"broader":[],"related":["T-0055","T-0059"],"scope_note":"面向个体与组织的情绪疏导、心理评估和专业咨询服务行业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0059","label":"注意力碎片化与数字成瘾","facet_kind":"issue","aliases":["信息过载","数字健康"],"triggers":["短视频成瘾","注意力分散","算法成瘾","信息焦虑"],"negative":[],"domains":["D10","D12"],"broader":[],"related":["T-0056","T-0071"],"scope_note":"高密度数字媒介环境下的人类注意力稀缺、情绪倦怠与成瘾机制议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0060","label":"世界史与专门史","facet_kind":"discipline","aliases":["历史学","考古与文物"],"triggers":["科技史","经济史","环境史","口述史","考古发现"],"negative":[],"domains":["D11"],"broader":[],"related":["T-0062","T-0064"],"scope_note":"人类文明演进、断代史、专门史与考古文物实证研究。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0061","label":"哲学、逻辑与伦理学","facet_kind":"discipline","aliases":["认识论","科技伦理"],"triggers":["科学哲学","形式逻辑","研究伦理","道德哲学","宗教学"],"negative":[],"domains":["D11"],"broader":[],"related":["T-0064","T-0015"],"scope_note":"认识论、科学方法论、逻辑推演、伦理价值与宗教思想传统。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0062","label":"数字人文与文献考据","facet_kind":"technology","aliases":["古籍数字化","史料保护技术"],"triggers":["文物修复","壁画保护","胶片数字化","口述史转写"],"negative":[],"domains":["D11","D02"],"broader":[],"related":["T-0060","T-0063"],"scope_note":"运用数字化存档、文本校勘与材料分析保存和研究历史文献的技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0063","label":"博物馆与文化遗产保护","facet_kind":"industry","aliases":["文博行业","档案机构"],"triggers":["博物馆策展","档案馆","非遗保护","古建筑修缮"],"negative":[],"domains":["D11","D12"],"broader":[],"related":["T-0060","T-0062"],"scope_note":"博物馆、档案馆、历史遗址保护与公共文化展陈行业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0064","label":"史料批判与批判性思维","facet_kind":"concept","aliases":["史料证伪","认识论框架"],"triggers":["一手史料","证据链","可证伪性","思想实验"],"negative":[],"domains":["D11"],"broader":[],"related":["T-0060","T-0061"],"scope_note":"辨析来源可靠性、区分事实与观点及检验证据链的核心思维方法。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0065","label":"技术伦理与历史记忆","facet_kind":"issue","aliases":["伦理困境","文化传承"],"triggers":["生物伦理争议","算法偏见伦理","文化遗产流失"],"negative":[],"domains":["D11","D08"],"broader":[],"related":["T-0061","T-0063"],"scope_note":"前沿科技引发的道德边界冲突与数字时代历史记录保存的长期议题。","origin":"world_nav","status":"active","replaced_by":[]},
+
+    {"id":"T-0066","label":"语言学与文学研究","facet_kind":"discipline","aliases":["语言文字学","文学批评"],"triggers":["方言词汇","历史语言学","音韵学","诗歌修辞","文学叙事"],"negative":[],"domains":["D12"],"broader":[],"related":["T-0069","T-0060"],"scope_note":"语言结构演化、方言翻译以及文学文本的创作与批评研究。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0067","label":"视觉艺术与设计学","facet_kind":"discipline","aliases":["美术史","视觉传达设计"],"triggers":["视觉艺术","排版美学","色彩理论","交互视觉设计","建筑美学"],"negative":[],"domains":["D12"],"broader":[],"related":["T-0029","T-0069"],"scope_note":"绘画、雕塑、平面排版、视觉传达与审美理论学科。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0068","label":"数字媒体与创作工具","facet_kind":"technology","aliases":["音视频制作","图形渲染"],"triggers":["程序化生成","实时渲染","影视剪辑","音频合成","交互原型"],"negative":[],"domains":["D12","D02"],"broader":[],"related":["T-0002","T-0070"],"scope_note":"支撑影视、动画、音乐与互动作品生产的数字制作与渲染技术。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0069","label":"叙事结构与传播理论","facet_kind":"concept","aliases":["传播学","叙事学"],"triggers":["信息传播模型","叙事视角","议程设置","媒介生态"],"negative":[],"domains":["D12","D09"],"broader":[],"related":["T-0002","T-0066"],"scope_note":"故事结构设计、符号修辞与信息在社会媒介中的扩散规律。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0070","label":"出版、影视与文创产业","facet_kind":"industry","aliases":["传媒与娱乐业","出版业"],"triggers":["图书出版","电影制作","游戏产业","新闻媒体","图书情报"],"negative":[],"domains":["D12","D07"],"broader":[],"related":["T-0068","T-0002"],"scope_note":"图书出版、电影剧集、电子游戏、音乐演出与新闻传媒行业。","origin":"world_nav","status":"active","replaced_by":[]},
+    {"id":"T-0071","label":"信息茧房与公共舆论","facet_kind":"issue","aliases":["媒介素养","虚假信息"],"triggers":["信息茧房","虚假新闻","舆论极化","版权争议"],"negative":[],"domains":["D12","D09"],"broader":[],"related":["T-0069","T-0059"],"scope_note":"推荐算法影响下的信息隔离、事实核查与公共传播健康度议题。","origin":"world_nav","status":"active","replaced_by":[]}
+  ],
+  "staging_topics": []
 }

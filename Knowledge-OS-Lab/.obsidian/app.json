@@ -5,7 +5,7 @@
   "attachmentFolderPath": "Attachments",
   "showUnsupportedFiles": false,
   "promptDelete": true,
+  "defaultViewMode": "preview",
   "propertiesInDocument": "hidden",
-  "showInlineTitle": false,
-  "defaultViewMode": "preview"
+  "showInlineTitle": false
 }

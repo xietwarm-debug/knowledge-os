@@ -9,7 +9,11 @@
   "formulas": {
     "kind": "if(note.type == \"idea\", \"灵感\", if(note.type == \"question\", \"问题\", if(note.type == \"concept\", \"概念\", if(note.type == \"source\", \"资料\", if(note.type == \"research\", \"研究\", \"笔记\")))))",
     "state": "if(note.ai_status == \"pending\", \"待整理\", if(note.ai_status == \"review\", \"待审核\", if(note.ai_status == \"approved\", \"已批准\", if(note.ai_status == \"deferred\", \"稍后处理\", if(note.ai_status == \"conflict\", \"需要裁决\", \"尚未整理\")))))",
-    "area": "if(note.domains, note.domains.map(if(value == \"D01\", \"数学与基础科学\", if(value == \"D02\", \"信息与计算技术\", if(value == \"D03\", \"生命科学与医疗健康\", if(value == \"D04\", \"工程、制造与基础设施\", if(value == \"D05\", \"能源、资源与生态环境\", if(value == \"D06\", \"农业与食品\", if(value == \"D07\", \"经济、金融与商业\", if(value == \"D08\", \"政治、法律与国际关系\", if(value == \"D09\", \"社会、人口与教育\", if(value == \"D10\", \"心理、行为与认知\", if(value == \"D11\", \"历史、哲学与宗教\", if(value == \"D12\", \"文化、艺术与传播\", \"其他领域\"))))))))))))).join(\"、\"), \"待归类\")"
+    "area": "if(note.domains, note.domains.map(if(value == \"D01\", \"数学与基础科学\", if(value == \"D02\", \"信息与计算技术\", if(value == \"D03\", \"生命科学与医疗健康\", if(value == \"D04\", \"工程、制造与基础设施\", if(value == \"D05\", \"能源、资源与生态环境\", if(value == \"D06\", \"农业与食品\", if(value == \"D07\", \"经济、金融与商业\", if(value == \"D08\", \"政治、法律与国际关系\", if(value == \"D09\", \"社会、人口与教育\", if(value == \"D10\", \"心理、行为与认知\", if(value == \"D11\", \"历史、哲学与宗教\", if(value == \"D12\", \"文化、艺术与传播\", \"其他领域\"))))))))))))).join(\"、\"), \"待归类\")",
+    "mastery": "if(note.understanding == \"not_assessed\", \"未自测\", if(note.understanding == \"can_explain\", \"能讲清\", if(note.understanding == \"can_apply\", \"能应用\", \"未自测\")))",
+    "verify": "if(note.verification == \"unverified\", \"未核实\", if(note.verification == \"supported\", \"有据支持\", if(note.verification == \"disputed\", \"存在争议\", \"未核实\")))",
+    "read_state": "if(note.reading_status == \"unread\", \"待读\", if(note.reading_status == \"reading\", \"在读\", if(note.reading_status == \"read\", \"已读\", if(note.reading_status == \"mastered\", \"精读完成\", \"待读\"))))",
+    "mat_kind": "if(note.material_type == \"pdf_ebook\", \"PDF与电子书\", if(note.material_type == \"webpage\", \"网页与文章\", if(note.material_type == \"video_course\", \"视频课程\", if(note.material_type == \"local_file\", \"本地资料\", \"本地资料\"))))"
   },
   "properties": {
     "file.name": {
@@ -29,6 +33,18 @@
     },
     "formula.area": {
       "displayName": "领域"
+    },
+    "formula.mastery": {
+      "displayName": "掌握度"
+    },
+    "formula.verify": {
+      "displayName": "核实状态"
+    },
+    "formula.read_state": {
+      "displayName": "阅读状态"
+    },
+    "formula.mat_kind": {
+      "displayName": "资料类型"
     }
   },
   "views": [
@@ -37,9 +53,9 @@
       "name": "资料书架",
       "order": [
         "file.name",
-        "formula.kind",
+        "formula.mat_kind",
+        "formula.read_state",
         "formula.area",
-        "formula.state",
         "file.mtime"
       ],
       "sort": [
@@ -54,9 +70,9 @@
       "name": "资料清单",
       "order": [
         "file.name",
-        "formula.kind",
+        "formula.mat_kind",
+        "formula.read_state",
         "formula.area",
-        "formula.state",
         "file.mtime"
       ],
       "sort": [
@@ -65,6 +81,28 @@
           "direction": "DESC"
         }
       ]
+    },
+    {
+      "type": "table",
+      "name": "在读与待读",
+      "order": [
+        "file.name",
+        "formula.mat_kind",
+        "formula.read_state",
+        "formula.area",
+        "file.mtime"
+      ],
+      "sort": [
+        {
+          "property": "file.mtime",
+          "direction": "DESC"
+        }
+      ],
+      "filters": {
+        "and": [
+          "note.reading_status != \"mastered\""
+        ]
+      }
     }
   ]
 }

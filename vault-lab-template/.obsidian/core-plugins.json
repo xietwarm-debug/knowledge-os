@@ -15,5 +15,6 @@
   "markdown-importer": false,
   "word-count": true,
   "file-recovery": true,
-  "bases": true
+  "bases": true,
+  "bookmarks": true
 }
